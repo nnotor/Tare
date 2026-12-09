@@ -44,6 +44,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - See a small icon for each food, such as grain for oats or a milk carton for whey protein
 - Record the time of each food automatically, and change it when you log something later
 - Edit past entries, including their amount, nutrition, meal, date, and time
+- Plan ahead by logging foods on days up to a year in the future. Planned days stay out of averages, streaks, and the expenditure estimate until they arrive
 - Undo accidental food deletions
 - Log by meal or use one simple food list
 - Copy and paste foods, meals, or entire days

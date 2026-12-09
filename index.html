@@ -149,7 +149,7 @@ dialog::before{content:"";position:absolute;inset:0 0 auto;height:var(--safe-top
 <dialog id="dlg" aria-label="Add food"></dialog>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 
-<script>window.TARE_BUILD="24";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
+<script>window.TARE_BUILD="25";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
 <script src="features.js"></script>
 <script>if(window.TARE_FEATURES_BUILD!==window.TARE_BUILD)window.repairTareBuild();else try{sessionStorage.removeItem("tare-build-repair")}catch(e){}</script>
 <script>
@@ -273,7 +273,9 @@ function add(s,n){const d=parse(s);d.setDate(d.getDate()+n);return iso(d)}
 const today=()=>iso(new Date());
 const between=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const short=s=>parse(s).toLocaleDateString(undefined,{month:"short",day:"numeric"});
-const long=s=>s===today()?"Today":s===add(today(),-1)?"Yesterday":parse(s).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+// Log can plan foods up to a year ahead. Planned days stay out of averages, streaks, and the estimate until they arrive.
+const AHEAD_DAYS=365,lastDay=()=>add(today(),AHEAD_DAYS),maxDay=()=>view==="track"?today():lastDay();
+const long=s=>s===today()?"Today":s===add(today(),-1)?"Yesterday":s===add(today(),1)?"Tomorrow":parse(s).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
 const unit=()=>S.profile?.unit==="kg"?"kg":"lb";
 const toUser=kg=>unit()==="kg"?kg:kg*LB;
 const fromUser=v=>unit()==="kg"?v:v/LB;
@@ -322,7 +324,7 @@ function seedDemo(){let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/214748
 const VIEWS=["log","trends","track","insights","plan"];
 function rememberView(){try{sessionStorage.setItem("tare-view",view)}catch(e){}}
 function route(fromLink){let saved="";try{saved=sessionStorage.getItem("tare-view")||""}catch(e){}const h=location.hash.slice(1),pick=fromLink||!VIEWS.includes(saved)?h:saved;if(VIEWS.includes(pick))view=pick}
-function render(){rememberView();document.querySelectorAll("nav button").forEach(b=>b.dataset.v===view?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+function render(){rememberView();if(cursor>maxDay())cursor=maxDay();document.querySelectorAll("nav button").forEach(b=>b.dataset.v===view?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   let b="";if(S.demo)b=`<div class="notice"><span>You are viewing example data. Set up your plan to start your own log.</span><button class="btn" data-act="setup">Set up my plan</button></div>`;
   else if(goalReached())b=goalReachedNotice();
   else if(checkinDue()){const n=targets();b=`<div class="notice"><span>Your weekly check-in is ready. New target: <b>${fmt(n.kcal)} kcal</b>, ${n.p}P / ${n.c}C / ${n.f}F.</span><button class="btn" data-act="checkin">Apply targets</button></div>`}
@@ -337,7 +339,7 @@ async function showOffline(note=""){const main=$("#offlineStatus"),detail=$("#of
   catch(e){main.textContent=note||"Tare could not read its offline storage.";detail.textContent=`home screen: ${installed?"yes":"no"} · error: ${e?.name||"Error"}: ${e?.message||""}`}}
 async function prepareOffline(){const main=$("#offlineStatus");if(main)main.textContent="Saving Tare to this phone.";try{swError="";const reg=await navigator.serviceWorker.register("sw.js",{updateViaCache:"none"});await reg.update();await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(()=>j(new Error("worker timed out")),12000))]);await new Promise(r=>setTimeout(r,1200));await showOffline(navigator.serviceWorker.controller?"":"Saved. Fully close and reopen Tare once to finish.")}catch(e){swError=`${e?.name||"Error"}: ${e?.message||""}`;await showOffline("Tare could not be saved for offline use.")}}
 function trendsView(){const e=estimate(),trend=latestTrend(),conf=e.conf>=.7?"High confidence":e.conf>=.3?"Building confidence":"Starting estimate",w=e.rate*7;
-  return`<h1 class="sr-only">Trends</h1><section class="card stats">${coachingOff()?`<div class="stat"><span>Days logged</span><b>${Object.keys(S.days).filter(d=>peek(d).foods.length).length}</b><span>all time</span></div>`:`<div class="stat"><span>Expenditure</span><b>${fmt(e.tdee)}</b><span>${conf}</span></div>`}<div class="stat"><span>Trend weight</span><b>${weights().length?toUser(trend).toFixed(1):"–"}</b><span>${unit()}</span></div><div class="stat"><span>Weekly change</span><b>${e.conf?signed(toUser(w),2):"–"}</b><span>${unit()} per week</span></div><div class="stat"><span>Average intake</span><b>${e.n?fmt(e.avg):"–"}</b><span>${e.n} logged days</span></div></section>
+  return`<h1 class="sr-only">Trends</h1><section class="card stats">${coachingOff()?`<div class="stat"><span>Days logged</span><b>${Object.keys(S.days).filter(d=>d<=today()&&peek(d).foods.length).length}</b><span>all time</span></div>`:`<div class="stat"><span>Expenditure</span><b>${fmt(e.tdee)}</b><span>${conf}</span></div>`}<div class="stat"><span>Trend weight</span><b>${weights().length?toUser(trend).toFixed(1):"–"}</b><span>${unit()}</span></div><div class="stat"><span>Weekly change</span><b>${e.conf?signed(toUser(w),2):"–"}</b><span>${unit()} per week</span></div><div class="stat"><span>Average intake</span><b>${e.n?fmt(e.avg):"–"}</b><span>${e.n} logged days</span></div></section>
   <div class="seg" style="justify-self:start" role="group" aria-label="Chart range">${[[14,"2 weeks"],[42,"6 weeks"],[90,"3 months"],[365,"1 year"]].map(r=>`<button data-act="range" data-r="${r[0]}" aria-pressed="${range===r[0]}">${r[1]}</button>`).join("")}</div>
   <section class="card"><div class="charthead"><h2>Weight</h2><div class="legend"><span><i style="background:var(--muted);height:6px;width:6px;border-radius:50%"></i>Scale</span><span><i style="background:var(--accent)"></i>Trend</span></div></div><div class="readout" id="r1">Hover or tap the chart for daily values</div><div class="chart" id="c1"></div></section>
   <section class="card"><div class="charthead"><h2>${coachingOff()?"Calories":"Calories in and expenditure"}</h2><div class="legend"><span><i style="background:var(--bar);height:9px"></i>Intake</span>${coachingOff()?"":`<span><i style="background:var(--protein)"></i>Expenditure</span>`}</div></div><div class="readout" id="r2">Hover or tap the chart for daily values</div><div class="chart" id="c2"></div></section>`}
@@ -462,7 +464,7 @@ async function exportData(){const name=`tare-backup-${today()}.json`,stamp=today
 /* Events */
 document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-act]");if(!b)return;const a=b.dataset.act;
   if(a==="view"){view=b.dataset.v;setup=false;rememberView();render();scrollTo(0,0)}
-  if(a==="day"){cursor=add(cursor,+b.dataset.n);if(cursor>today())cursor=today();render()}
+  if(a==="day"){cursor=add(cursor,+b.dataset.n);if(cursor>maxDay())cursor=maxDay();render()}
   if(a==="add")openAdd(b.dataset.meal,b.dataset.tab||"search");
   if(a==="remove")removeEntry(cursor,b.dataset.id);
   if(a==="copyday"){day(cursor).foods=peek(add(cursor,-1)).foods.map(e=>({...e,id:uid()}));touch(cursor);render()}
