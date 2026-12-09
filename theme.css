@@ -64,6 +64,7 @@ h2 { font: 700 18px/1.2 var(--display); letter-spacing: -.02em; }
 .label .row { border-bottom: 1px solid var(--line); padding-block: 10px; }
 .label .row:last-of-type { border-bottom: 0; }
 .notice { background: var(--warn-bg); border-radius: var(--radius-sm); padding: 12px 14px; font-size: 14px; }
+.plannote { margin: 0; }
 .notice .btn { background: var(--warn); border-color: var(--warn); color: #211a09; }
 .warn { border-radius: var(--radius-sm); }
 .grid, .grid2 { gap: 14px; }

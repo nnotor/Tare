@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "24";
+window.TARE_FEATURES_BUILD = "25";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -782,11 +782,11 @@ const ICONS = {
 // Back, forward, and close are round buttons kept on the right edge of the screen.
 const closeButton = () => `<button type="button" class="edgebtn dlgclose" data-act="close" aria-label="Close">${ICONS.close}</button>`;
 function dateHeader(step, unitLabel) {
-  const isToday = cursor === today();
-  return `<div class="today-head"><div class="titlebox"><h1>${esc(long(cursor))}</h1>${isToday ? "" : `<button type="button" class="link backtoday" data-pro="gotoday">Back to today</button>`}</div><div class="weeknav"><button type="button" class="edgebtn" data-act="day" data-n="${-step}" aria-label="Previous ${unitLabel}">${ICONS.back}</button><button type="button" class="edgebtn" data-act="day" data-n="${step}" aria-label="Next ${unitLabel}" ${isToday ? "disabled" : ""}>${ICONS.next}</button></div></div>`;
+  const isToday = cursor === today(), atEnd = cursor >= maxDay();
+  return `<div class="today-head"><div class="titlebox"><h1>${esc(long(cursor))}</h1>${isToday ? "" : `<button type="button" class="link backtoday" data-pro="gotoday">Back to today</button>`}</div><div class="weeknav"><button type="button" class="edgebtn" data-act="day" data-n="${-step}" aria-label="Previous ${unitLabel}">${ICONS.back}</button><button type="button" class="edgebtn" data-act="day" data-n="${step}" aria-label="Next ${unitLabel}" ${atEnd ? "disabled" : ""}>${ICONS.next}</button></div></div>`;
 }
 function dayChip(d) {
-  const g = dayPlan(d), kcal = totals(d).kcal, r = 13, len = 2 * Math.PI * r, pct = g.kcal ? Math.min(1, kcal / g.kcal) : kcal > 0 ? 1 : 0, over = g.kcal && kcal > g.kcal * 1.05, date = parse(d), future = d > today();
+  const g = dayPlan(d), kcal = totals(d).kcal, r = 13, len = 2 * Math.PI * r, pct = g.kcal ? Math.min(1, kcal / g.kcal) : kcal > 0 ? 1 : 0, over = g.kcal && kcal > g.kcal * 1.05, date = parse(d), future = d > lastDay();
   return `<button class="daychip" data-pro="goday" data-d="${d}" ${d === cursor ? 'aria-current="date"' : ""} ${future ? "disabled" : ""} aria-label="${esc(date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}"><span>${DAY_NAMES[date.getDay()].slice(0, 1)}</span><span class="daywrap"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="${r}" fill="none" stroke="var(--raised)" stroke-width="3"/>${pct ? `<circle cx="16" cy="16" r="${r}" fill="none" stroke="var(${over ? "--bad" : "--ink"})" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct * len).toFixed(1)} ${len.toFixed(1)}"/>` : ""}</svg><b>${date.getDate()}</b></span></button>`;
 }
 function macroColumn(name, value, goal, color) {
@@ -811,23 +811,24 @@ function logView() {
   const t = totals(cursor), g = dayPlan(cursor), left = g.kcal - t.kcal, x = peek(cursor), canCopy = !x.foods.length && peek(add(cursor, -1)).foods.length;
   const weekStart = add(cursor, -parse(cursor).getDay()), week = Array.from({ length: 7 }, (_, i) => add(weekStart, i));
   const r = 52, len = 2 * Math.PI * r, pct = g.kcal ? Math.min(1, t.kcal / g.kcal) : 0, hasWeight = weights(cursor).length > 0;
-  const tools = dayTools(canCopy);
+  const tools = dayTools(canCopy), planned = cursor > today();
   return `${dateHeader(7, "week")}
   <div class="weekstrip">${week.map(dayChip).join("")}</div>
+  ${planned ? `<p class="notice plannote">Planning ahead. Foods you add here count toward this day when it arrives, and stay out of your averages and expenditure estimate until then.</p>` : ""}
   <div class="dash"><div class="dash-side"><section class="card hero" aria-label="Daily totals">
     <button class="btn small herogoals" data-pro="goals">${g.kcal ? "Edit goals" : "Set goals"}</button>
     <div class="ringbox"><svg viewBox="0 0 120 120" role="img" aria-label="${fmt(t.kcal)} calories eaten"><circle class="ringtrack" cx="60" cy="60" r="${r}"/>${pct ? `<circle class="ringfill ${left < 0 ? "over" : ""}" cx="60" cy="60" r="${r}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - pct)).toFixed(1)}"/>` : ""}</svg><div class="ringtext"><b>${fmt(g.kcal ? Math.abs(left) : t.kcal)}</b><span>${!g.kcal ? "calories eaten" : left >= 0 ? "calories left" : "calories over"}</span></div></div>
     ${g.kcal ? `<div class="calstats"><div><b>${fmt(t.kcal)}</b><span>Eaten</span></div><div><b>${fmt(g.kcal)}</b><span>${esc(dayLabel(cursor))}</span></div></div>` : ""}
     <div class="macros">${macroColumn("Protein", t.p, g.p, "--protein")}${macroColumn("Carbs", t.c, g.c, "--carbs")}${macroColumn("Fat", t.f, g.f, "--fat")}</div>
   </section>
-  <section class="card weighcard"><form class="weigh" data-form="weight"><div><b>Weight</b><span>${hasWeight ? `Trend ${toUser(latestTrend(cursor)).toFixed(1)} ${unit()}` : `Log in ${unit()}`}</span></div><input id="w" name="w" type="number" inputmode="decimal" step="any" min="20" max="1000" aria-label="Weight in ${unit()}" value="${x.w ? toUser(x.w).toFixed(1) : ""}" placeholder="0.0"><button class="btn small">Save</button></form></section>${fastingOn() ? fastCard() : ""}${microsCard(x)}</div>
+  ${planned ? "" : `<section class="card weighcard"><form class="weigh" data-form="weight"><div><b>Weight</b><span>${hasWeight ? `Trend ${toUser(latestTrend(cursor)).toFixed(1)} ${unit()}` : `Log in ${unit()}`}</span></div><input id="w" name="w" type="number" inputmode="decimal" step="any" min="20" max="1000" aria-label="Weight in ${unit()}" value="${x.w ? toUser(x.w).toFixed(1) : ""}" placeholder="0.0"><button class="btn small">Save</button></form></section>`}${fastingOn() && !planned ? fastCard() : ""}${microsCard(x)}</div>
   <div class="dash-log">${tools ? `<div class="daytools">${tools}</div>` : ""}
   ${mealsOff() ? flatFoodCard(x) : MEALS.map(m => {
     const es = x.foods.filter(e => e.meal === m), sum = k => es.reduce((a, e) => a + e[k], 0);
     return `<section class="card mealcard"><div class="mealtitle"><div><h2>${m}</h2><p>${es.length ? `${fmt(sum("kcal"))} kcal · ${Math.round(sum("p"))}P ${Math.round(sum("c"))}C ${Math.round(sum("f"))}F` : "Nothing logged"}</p></div><div class="mealactions"><button class="iconbtn soft" data-act="add" data-meal="${m}" data-tab="scan" aria-label="Scan food for ${m}">${ICONS.scan}</button><button class="iconbtn add" data-act="add" data-meal="${m}" aria-label="Add food to ${m}">${ICONS.plus}</button></div></div>
     ${byTime(es).map(entryRow).join("")}${mealTools(m, es)}</section>`;
   }).join("")}
-  ${coachingOff() ? "" : `<label class="card skipcard"><input id="skip" type="checkbox" data-change="skip" ${x.skip ? "checked" : ""}>Leave this incomplete day out of my expenditure estimate</label>`}</div></div>`;
+  ${coachingOff() || planned ? "" : `<label class="card skipcard"><input id="skip" type="checkbox" data-change="skip" ${x.skip ? "checked" : ""}>Leave this incomplete day out of my expenditure estimate</label>`}</div></div>`;
 }
 
 /* Edit logged foods */
@@ -843,7 +844,7 @@ function openEdit(id) {
   $("#dlg").innerHTML = `<div class="dlgwrap"><div class="dlghead"><div class="mealhead"><h2>Edit food</h2></div>${closeButton()}</div><div class="dlgbody"><form class="form" data-form="editentry">
   <label class="full">Name<input id="ename" name="name" required maxlength="100" value="${esc(e.name)}"></label>
   <label class="half" ${mealsOff() ? "hidden" : ""}>Meal<select id="emeal" name="meal">${MEALS.map(m => opt(m, m, e.meal)).join("")}</select></label>
-  <label class="half">Date<input id="edate" name="date" type="date" required max="${today()}" value="${esc(cursor)}"></label>
+  <label class="half">Date<input id="edate" name="date" type="date" required max="${lastDay()}" value="${esc(cursor)}"></label>
   <label class="${mealsOff() ? "half" : "full"}">Time<input id="etime" name="time" type="time" value="${esc(e.t || "")}"></label>
   <label class="half">Serving<input id="cserv" name="serv" required maxlength="50" value="${esc(e.serv)}"></label>
   <label class="half">Servings eaten<input id="eqty" name="qty" type="number" min="0.01" step="any" inputmode="decimal" required value="${q}"></label>
@@ -868,7 +869,7 @@ function saveEdit(d) {
   const err = $("#editErr"), fail = text => { err.textContent = text; err.hidden = false; };
   const from = peek(editing.date), index = from.foods.findIndex(x => x.id === editing.id), date = String(d.get("date")), qty = num(d.get("qty")), name = String(d.get("name")).trim();
   if (index < 0) return fail("This food is no longer in your log.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today()) return fail("Choose today or a past date.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > lastDay()) return fail("Choose a date no more than a year ahead.");
   if (!(qty > 0) || !name) return fail("Enter a name and a serving count.");
   const e = from.foods[index], perN = scaledMicros(editing.perN), same = k => qty === editing.shown?.qty && String(d.get(k)) === editing.shown[k];
   const total = (k, round) => same(k) ? e[k] : round(num(d.get(k)) * qty), tenth = v => +v.toFixed(1);
@@ -981,7 +982,7 @@ async function addPhoto(file) {
 /* Insights */
 function streak(test) { let d = today(), n = 0; if (!test(d)) d = add(d, -1); while (test(d)) { n++; d = add(d, -1); } return n; }
 const logged = d => (peek(d).foods || []).length > 0, weighed = d => peek(d).w > 0;
-function rangeDays(n) { const keys = Object.keys(S.days).filter(logged).sort(); if (n === "all") return keys; const start = add(today(), -(n - 1)); return keys.filter(d => d >= start); }
+function rangeDays(n) { const keys = Object.keys(S.days).filter(d => d <= today() && logged(d)).sort(); if (n === "all") return keys; const start = add(today(), -(n - 1)); return keys.filter(d => d >= start); }
 function averages(days) { if (!days.length) return null; const t = days.reduce((a, d) => { const x = totals(d); return { kcal: a.kcal + x.kcal, p: a.p + x.p, c: a.c + x.c, f: a.f + x.f }; }, { kcal: 0, p: 0, c: 0, f: 0 }), n = days.length; return { kcal: t.kcal / n, p: t.p / n, c: t.c / n, f: t.f / n, n }; }
 function contributors(days, key) {
   const m = new Map();
@@ -1055,7 +1056,7 @@ document.addEventListener("click", ev => {
   if (a === "periodby") { periodBy = b.dataset.b; render(); }
   if (a === "timingby") { timingBy = b.dataset.b; render(); }
   if (a === "irange") { insightRange = b.dataset.r === "all" ? "all" : +b.dataset.r; render(); }
-  if (a === "goday" && b.dataset.d <= today()) { cursor = b.dataset.d; render(); }
+  if (a === "goday" && b.dataset.d <= lastDay()) { cursor = b.dataset.d; render(); }
   if (a === "gotoday") { cursor = today(); render(); }
   if (a === "microtoggle") { microsExpanded = !microsExpanded; render(); }
   if (a === "goals") openGoals();
