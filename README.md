@@ -25,6 +25,10 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Estimates when you will reach a goal weight, and offers to switch to maintenance when you get there
 - Dynamic maintenance keeps intake at your expenditure while your trend stays within about 1.5 lb (0.7 kg) of the weight you want to hold, and adds a small deficit or surplus when it drifts outside that range
 - An optional expenditure modifier phases in the change in expenditure that usually follows a new goal, about 4% for each 1% per week, over two weeks, before the scale shows it
+- An optional step-informed modifier lets the estimate respond faster when your logged steps change clearly from week to week and your intake and weight agree. Steps are never counted as calories
+- Optional calorie rollover moves what you ate under or over target on finished days into the rest of the week, within 40% of each day's target
+- Choose the calorie floor the coach respects: standard, a custom floor, or the lowest setting
+- Pick your training type during setup to preset a protein level
 - Lets you leave incomplete days out of the estimate
 
 ### Fast food logging
@@ -32,10 +36,19 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Describe a meal in plain words, such as "2 eggs, toast with butter, black coffee", or dictate it with your keyboard's microphone, then review the matched foods and amounts before logging
 - Scan EAN-13, EAN-8, UPC-A, and UPC-E barcodes with the live camera or a photo
 - Look up new products through Open Food Facts and review the values before logging
-- Read Nutrition Facts labels from a photo on your device
-- Search more than 7,500 USDA foods on your device, even offline or on a VPN
+- Read nutrition labels from a photo on your device, in English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, or Polish, including European per-100 g labels that list salt instead of sodium
+- Search more than 7,500 USDA foods on your device, even offline or on a VPN, each with 35 nutrients
+- Logging a food you have eaten before starts at the amount you usually have at that meal, so two bananas every morning stays two bananas
 - Get typo-tolerant autocomplete and smart suggestions based on what you usually eat at each meal
+- Open search on your favorites, the foods you usually eat around this time of day, and your latest foods, each at the amount you logged last
+- See search results grouped into Favorites, From your history, My foods and recipes, and Common foods, with the foods you eat first
+- Tap + on any result to put it on a plate at its remembered amount without leaving search, then log the whole plate at once. The plate stays with its meal if you close the sheet
+- Save a food to Favorites with the heart, and it keeps the amount you chose
+- Preview your day's calories, protein, carbs, and fat after adding a food, before you log it
 - Build recipes, add custom foods, and remember corrected barcode values
+- Enter a recipe's cooked weight to get a per-serving weight in grams
+- Share a recipe or saved food with a link. The food is inside the link itself, so nothing is uploaded
+- Add a note to any food entry, and a note to each day
 - Import a recipe's ingredients by pasting the list from a website or photographing a cookbook page
 - Log a recipe as separate ingredients, or split a logged recipe, to change it for one meal without changing the saved recipe
 - Log by calories or macros: enter 300 calories or 40 g of protein and Tare shows how many grams (or ml) to eat whenever the food's weight is known, in search, on scanned products, and in phrases like "300 calories of rice"
@@ -46,12 +59,13 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Edit past entries, including their amount, nutrition, meal, date, and time
 - Plan ahead by logging foods on days up to a year in the future. Planned days stay out of averages, streaks, and the expenditure estimate until they arrive
 - Undo accidental food deletions
-- Log by meal or use one simple food list
+- Log by meal, as one simple food list, or as a timeline grouped by hour
+- Reorder the weight, fasting, micronutrient, and note cards on Log
 - Copy and paste foods, meals, or entire days
 
 ### Progress trends
 
-- Compare daily scale weight with a smoothed trend weight
+- Compare daily scale weight with a smoothed trend weight, and choose how the trend responds: standard, data-driven, goal-guided, or a blend
 - See calories eaten alongside estimated expenditure
 - Review weekly weight change and average intake
 - View ranges from 2 weeks to 1 year
@@ -59,7 +73,8 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Compare 7-day, 30-day, and all-time nutrition averages, plus weekly and monthly averages with trend weight change
 - See how often you land within 10% of your calorie target and meet your protein target
 - See top food contributors and calorie timing by meal or by time of day
-- Review micronutrients on the Log screen and while adding foods, when food data includes them
+- Review 35 nutrients on the Log screen and while adding foods, grouped into carbohydrates, fats, minerals, vitamins, and other, when food data includes them
+- Set your own floor, target, and ceiling for any nutrient, and pin up to four under your macros on Log
 - Find foods high in protein, fiber, potassium, calcium, iron, vitamin C, or vitamin D, ranked per calorie or per 100 g, and log one with a tap
 
 ### Fasting timer
@@ -73,6 +88,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 ### Body tracking
 
 - Log body measurements
+- Log daily steps and scale body fat beside your weight, or estimate body fat visually, with charts on Trends
 - Track period days and estimate cycle length
 - Keep progress photos on your device
 
@@ -114,10 +130,10 @@ Some requests still leave your device:
 | Service | When it is used | What it receives |
 | --- | --- | --- |
 | GitHub Pages | Loading or updating the app | Standard connection details, such as IP address and browser type |
-| jsDelivr | Downloading the barcode reader, or the text reader for labels and recipe photos | Standard connection details |
+| jsDelivr | Downloading the barcode reader, the text reader for labels and recipe photos, or the reading data for the label language you choose | Standard connection details |
 | Open Food Facts | Looking up a new barcode | The barcode number and standard connection details |
 
-Food search and meal descriptions are matched on your device, so what you type is not sent to any service.
+Food search and meal descriptions are matched on your device, so what you type is not sent to any service. Share links carry the food after the # in the address, which browsers do not send to the server.
 
 Camera images, label photos, recipe photos, and progress photos are processed on your device and are not uploaded by Tare.
 
