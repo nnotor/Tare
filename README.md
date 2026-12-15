@@ -35,6 +35,11 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Read Nutrition Facts labels from a photo on your device
 - Search more than 7,500 USDA foods on your device, even offline or on a VPN
 - Get typo-tolerant autocomplete and smart suggestions based on what you usually eat at each meal
+- Open search on your favorites, the foods you usually eat around this time of day, and your latest foods, each at the amount you logged last
+- See search results grouped into Favorites, From your history, My foods and recipes, and Common foods, with the foods you eat first
+- Tap + on any result to put it on a plate at its remembered amount without leaving search, then log the whole plate at once. The plate stays with its meal if you close the sheet
+- Save a food to Favorites with the heart, and it keeps the amount you chose
+- Preview your day's calories, protein, carbs, and fat after adding a food, before you log it
 - Build recipes, add custom foods, and remember corrected barcode values
 - Import a recipe's ingredients by pasting the list from a website or photographing a cookbook page
 - Log a recipe as separate ingredients, or split a logged recipe, to change it for one meal without changing the saved recipe

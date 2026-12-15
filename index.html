@@ -149,7 +149,7 @@ dialog::before{content:"";position:absolute;inset:0 0 auto;height:var(--safe-top
 <dialog id="dlg" aria-label="Add food"></dialog>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 
-<script>window.TARE_BUILD="25";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
+<script>window.TARE_BUILD="26";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
 <script src="features.js"></script>
 <script>if(window.TARE_FEATURES_BUILD!==window.TARE_BUILD)window.repairTareBuild();else try{sessionStorage.removeItem("tare-build-repair")}catch(e){}</script>
 <script>
@@ -372,13 +372,12 @@ function drawCharts(){const dates=chartDates(),W=Math.max(280,$("#c1").clientWid
 
 /* Add-food dialog */
 function recent(){const seen=new Set(),o=[];Object.keys(S.days).sort().reverse().some(d=>{for(const e of S.days[d].foods){if(!seen.has(e.name)&&e.qty){seen.add(e.name);o.push({name:e.name,serv:e.serv,kcal:e.kcal/e.qty,p:e.p/e.qty,c:e.c/e.qty,f:e.f/e.qty})}}return o.length>=8});return o}
-function openAdd(meal,tab="search"){M={meal,tab,q:"",sel:null,scan:{state:"idle"}};renderDlg();$("#dlg").showModal();fitAddTabs();if(tab==="scan")startScan();else $("#q")?.focus()}
-function matches(){const q=M.q.trim().toLowerCase();if(!q)return[...smartFoods(M.meal),...S.custom,...FOODS.slice(0,12)].filter((f,i,a)=>a.findIndex(x=>foodKey(x)===foodKey(f))===i).slice(0,24);return rankFoods(q)}
-function resultsHTML(){const list=matches();M.list=list;return list.length?list.map((f,i)=>`<button type="button" class="result" data-act="pick" data-i="${i}" aria-pressed="${M.sel===f}"><span class="fooditem">${foodIcon(f.name)}<span><b>${highlightName(f.name)}</b><small>${esc(f.serv)} · ${Math.round(f.p)}P ${Math.round(f.c)}C ${Math.round(f.f)}F</small></span></span><span class="mono">${fmt(f.kcal)}</span></button>`).join(""):`<p class="muted" style="padding:10px;margin:0">No match. Try Scan or Custom.</p>`}
+function openAdd(meal,tab="search"){M={meal,tab,q:"",sel:null,scan:{state:"idle"},plate:platedFor(meal)};renderDlg();$("#dlg").showModal();fitAddTabs();if(tab==="scan")startScan();else $("#q")?.focus()}
+function resultsHTML(){return searchResultsHTML()}
 function chooserHTML(){if(!M.sel)return"";if(M.sel.db)return dbChooserHTML(M.sel);return servChooserHTML(M.sel)}
-function updateQty(){const el=$("#qtyInfo");if(!el||!M.sel)return;if(M.sel.db)return updateDbAmount();const q=selServings(),f=M.sel;el.innerHTML=servAmountInfo(f,q);setMicroPanel("#microInfo",f.n,q)}
+function updateQty(){const el=$("#qtyInfo");if(!el||!M.sel)return;if(M.sel.db){updateDbAmount();updateImpact();return}const q=selServings(),f=M.sel;el.innerHTML=servAmountInfo(f,q);setMicroPanel("#microInfo",f.n,q);updateImpact()}
 function renderDlg(){const tab=M.tab;let body="";
-  if(tab==="search")body=`<input id="q" type="search" placeholder="Start typing a food" aria-label="Search foods" aria-controls="res" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" value="${esc(M.q)}">${searchTools()}<div class="results" id="res">${resultsHTML()}</div><div id="chooser">${chooserHTML()}</div>`;
+  if(tab==="search")body=`<input id="q" type="search" placeholder="Start typing a food" aria-label="Search foods" aria-controls="res" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" value="${esc(M.q)}">${searchTools()}<div class="results" id="res">${resultsHTML()}</div><div id="dock"><div id="chooser">${chooserHTML()}</div><div id="plate">${plateHTML()}</div></div>`;
   if(tab==="describe")body=describeBody();
   if(tab==="scan")body=scanBody();
   if(tab==="label")body=labelBody();
@@ -474,8 +473,8 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-ac
   if(a==="close"){$("#dlg").close();render()}
   if(a==="tab"&&b.dataset.t!==M.tab){stopScan();M.tab=b.dataset.t;renderDlg();if(M.tab==="scan"&&!["found","missing"].includes(M.scan.state))startScan();if(M.tab==="describe")$("#ptext")?.focus()}
   if(a==="rescan")startScan();
-  if(a==="pick"){M.sel=M.list[+b.dataset.i];$("#res").querySelectorAll(".result").forEach((r,i)=>r.setAttribute("aria-pressed",i===+b.dataset.i));$("#chooser").innerHTML=chooserHTML();updateQty();$("#qty").focus();$("#qty").select()}
-  if(a==="addsel"){if(M.sel.db){if(addDbFood()){$("#dlg").close();render()}}else{const q=+selServings().toFixed(3);if(q>0){addEntry(M.sel,q);$("#dlg").close();render()}}}
+  if(a==="pick"){M.sel=M.list[+b.dataset.i];$("#res").querySelectorAll("[data-act=pick]").forEach(r=>r.setAttribute("aria-pressed",r.dataset.i===b.dataset.i));$("#chooser").innerHTML=chooserHTML();updateQty();$("#qty").focus();$("#qty").select()}
+  if(a==="addsel"){const r=resolveSel();if(!r)return;if(M.plate?.length){plateAdd(r.f,r.q);M.sel=null;$("#chooser").innerHTML="";$("#res").querySelectorAll("[data-act=pick]").forEach(x=>x.setAttribute("aria-pressed","false"));$("#q")?.focus()}else{addEntry(r.f,r.q);$("#dlg").close();render()}}
   if(a==="reset"){confirmReset=true;render()}if(a==="resetno"){confirmReset=false;render()}
   if(a==="resetyes"){try{localStorage.removeItem("tare");indexedDB.deleteDatabase("tare-photos")}catch(e){setSave("Could not delete your data.");return}clearSessionData();confirmReset=false;seedDemo();cursor=today();view="log";setSave("Example data");render()}
   if(a==="export")exportData();
@@ -483,7 +482,7 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-ac
   if(a==="camzoom")toggleZoom();
   if(a==="camlight")toggleLight();
   if(a==="import")$("#importFile").click()});
-document.addEventListener("input",ev=>{if(ev.target.id==="q"){M.q=ev.target.value;M.sel=null;$("#res").innerHTML=resultsHTML();$("#chooser").innerHTML=""}if(ev.target.id==="qty")updateQty()});
+document.addEventListener("input",ev=>{if(ev.target.id==="q"){M.q=ev.target.value;M.sel=null;M.open=null;$("#res").innerHTML=resultsHTML();$("#chooser").innerHTML=""}if(ev.target.id==="qty")updateQty()});
 document.addEventListener("change",ev=>{if(ev.target.dataset.change==="skip"){const x=day(cursor);if(ev.target.checked)x.skip=true;else delete x.skip;touch(cursor)}
   if(ev.target.id==="scanPhoto"&&ev.target.files[0])scanImage(ev.target.files[0]);
   if(ev.target.id==="sbasis"){const x=M.scan.food.bases.find(o=>o.id===ev.target.value),v=n=>n==null?"":n;$("#sserv").value=x.label;$("#sk").value=v(x.kcal);$("#sp").value=v(x.p);$("#sc").value=v(x.c);$("#sf").value=v(x.f);$("#scanWarn").textContent=basisWarning(x);initServing()}

@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "25";
+window.TARE_FEATURES_BUILD = "26";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -68,6 +68,7 @@ function cleanProfile(raw) {
   if (Number(x.goalSetKg) > 0) out.goalSetKg = safeNumber(x.goalSetKg, 10, 700);
   if (Array.isArray(x.goalLog)) out.goalLog = x.goalLog.filter(g => g && isDateKey(g.on) && Number.isFinite(Number(g.d))).slice(-40).map(g => ({ on: g.on, d: +clamp(Number(g.d), -3, 3).toFixed(3), ...(g.r ? { r: 1 } : {}) }));
   const fasting = cleanFasting(x.fasting); if (fasting) out.fasting = fasting;
+  const favs = cleanFavs(x.favs); if (favs.length) out.favs = favs;
   if (Array.isArray(x.planHistory)) out.planHistory = x.planHistory.filter(h => h && (h.from === "0000-00-00" || isDateKey(h.from))).slice(-400).map(h => { const { kcal, p, c, f } = cleanPlan(h); return { from: h.from, kcal, p, c, f, week: safeWeek(h.week) || null }; });
   return out;
 }
@@ -497,7 +498,7 @@ function searchFoodDb(q) {
   return found.sort((a, b) => b.score - a.score).slice(0, 40);
 }
 function dbChooserHTML(f) {
-  return `<div class="dbamount"><label>Amount<input id="qty" type="number" inputmode="decimal" min="0.01" step="any" value="100"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span><button class="btn primary" data-act="addsel">Add</button></div><div id="microInfo"></div>`;
+  return `<div class="dbamount"><label>Amount<input id="qty" type="number" inputmode="decimal" min="0.01" step="any" value="100"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div><div id="microInfo"></div>`;
 }
 function dbGrams() {
   const amount = num($("#qty")?.value), unitName = $("#qtyUnit")?.value;
@@ -510,15 +511,177 @@ function updateDbAmount() {
   setMicroPanel("#microInfo", f.n, factor);
 }
 function addDbFood() {
-  const f = M.sel, grams = dbGrams(), amount = num($("#qty").value), unitName = $("#qtyUnit").value;
-  if (!(grams > 0)) return false;
-  const factor = grams / 100, shown = +amount.toFixed(2), serv = unitName === "portion" ? `${shown} × ${f.portion} (${+grams.toFixed(1)} g)` : unitName === "g" || unitName === "oz" ? `${shown} ${unitName}` : `${+grams.toFixed(1)} g`;
-  addEntry({ name: f.name, serv, kcal: f.kcal * factor, p: f.p * factor, c: f.c * factor, f: f.f * factor, ...(f.n ? { n: scaleN(f.n, factor) } : {}) }, 1);
+  const r = resolveSel(); if (!r) return false;
+  addEntry(r.f, r.q);
   return true;
 }
 function searchTools() {
   return `<p class="muted" id="foodDbStatus" role="status" style="margin:0;font-size:13px">${esc(foodDbMessage())}</p>`;
 }
+
+/* Search home and grouped results. With nothing typed, search opens on favorites, the foods usually eaten
+   around this time, and the latest foods, each with the amount used last. Typed searches group matches
+   into favorites, history, saved foods, and common foods, so the foods you eat come first. */
+const FAV_MAX = 40;
+const favorites = () => S.profile?.favs || [];
+const isFav = name => favorites().some(x => x.name === name);
+const amountFood = (f, qty) => ({ name: f.name, serv: f.serv, kcal: f.kcal, p: f.p, c: f.c, f: f.f, ...(f.n ? { n: f.n } : {}), ...(qty && qty !== 1 ? { lastQty: qty } : {}) });
+function cleanFavs(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(x => x && String(x.name || "").trim()).slice(0, FAV_MAX).map(x => ({ ...cleanIngredient(x), qty: Number(x.qty) > 0 ? safeNumber(x.qty, .01, 1000, 1) : 1 })).map(({ db, ...x }) => x);
+}
+// Every food logged in the last 180 days, with the amount and time it was last logged.
+function foodHistory() {
+  if (M.hist) return M.hist;
+  const now = today(), map = new Map();
+  for (const d of Object.keys(S.days)) {
+    const age = between(d, now);
+    if (age < 0 || age > 180) continue;
+    (S.days[d].foods || []).forEach((e, i) => {
+      if (!e.qty || e.name === "Quick add") return;
+      let h = map.get(e.name);
+      if (!h) map.set(e.name, h = { at: "", uses: [] });
+      h.uses.push({ d, age, t: e.t, meal: e.meal });
+      const at = `${d} ${e.t || "--"} ${String(i).padStart(3, "0")}`;
+      if (at > h.at) { h.at = at; h.food = amountFood({ name: e.name, serv: e.serv, kcal: e.kcal / e.qty, p: e.p / e.qty, c: e.c / e.qty, f: e.f / e.qty, ...(e.n ? { n: scaleN(e.n, 1 / e.qty) } : {}) }, e.qty); }
+    });
+  }
+  return M.hist = map;
+}
+const clockMinutes = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+// Go-tos: foods eaten on at least two days around this time of day, or in this meal when adding to another meal.
+function goToFoods() {
+  const hourly = cursor === today() && (mealsOff() || M.meal === mealForNow()), d = new Date(), ref = d.getHours() * 60 + d.getMinutes(), out = [];
+  for (const h of foodHistory().values()) {
+    const days = new Set(); let score = 0;
+    for (const u of h.uses) {
+      const near = hourly ? !!u.t && Math.min(Math.abs(clockMinutes(u.t) - ref), 1440 - Math.abs(clockMinutes(u.t) - ref)) <= 90 : u.meal === M.meal;
+      if (near) { days.add(u.d); score += Math.exp(-u.age / 30); }
+    }
+    if (days.size >= 2) out.push({ f: h.food, score });
+  }
+  return { title: hourly ? "Usual around this time" : `Usual for ${M.meal.toLowerCase()}`, foods: out.sort((a, b) => b.score - a.score).slice(0, 8).map(x => x.f) };
+}
+function resultRow(f, i) {
+  const q = f.lastQty || 1, amount = `${q !== 1 ? `${+q.toFixed(2)} × ` : ""}${f.serv}`;
+  return `<div class="resrow"><button type="button" class="result" data-act="pick" data-i="${i}" aria-pressed="false"><span class="fooditem">${foodIcon(f.name)}<span><b>${highlightName(f.name)}</b><small>${esc(amount)} · ${Math.round(f.p * q)}P ${Math.round(f.c * q)}C ${Math.round(f.f * q)}F</small></span></span><span class="mono">${fmt(f.kcal * q)}</span></button><button type="button" class="iconbtn quiet plateplus" data-pro="plateadd" data-i="${i}" aria-label="Add ${esc(f.name)}, ${esc(amount)}, to plate">${ICONS.plus}</button></div>`;
+}
+function searchResultsHTML() {
+  const list = [], typed = M.q.trim(), taken = new Set(), open = M.open || (M.open = new Set());
+  M.list = list;
+  const row = f => resultRow(f, list.push(f) - 1);
+  const keep = foods => foods.filter(f => !taken.has(f.name) && taken.add(f.name));
+  const section = (key, title, foods, show) => {
+    if (!foods.length) return "";
+    const shown = open.has(key) ? foods : foods.slice(0, show), more = foods.length - shown.length;
+    return `<section class="ressec" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${shown.map(row).join("")}${more > 0 ? `<button type="button" class="resmore" data-pro="resmore" data-s="${key}">Show ${more} more</button>` : ""}</section>`;
+  };
+  const favs = favorites().map(x => amountFood(x, x.qty)), hist = [...foodHistory().values()];
+  if (!typed) {
+    favs.forEach(f => taken.add(f.name));
+    const chips = favs.length ? `<section class="favbar" aria-label="Favorites"><h3>Favorites</h3><div class="favchips">${favs.map(f => { const i = list.push(f) - 1; return `<button type="button" class="favchip" data-act="pick" data-i="${i}" aria-pressed="false"><b>${esc(f.name)}</b><small>${fmt(f.kcal * (f.lastQty || 1))} kcal</small></button>`; }).join("")}</div></section>` : "";
+    const go = goToFoods(), goFoods = keep(go.foods), latest = keep(hist.sort((a, b) => b.at.localeCompare(a.at)).map(h => h.food)).slice(0, 15);
+    const mine = keep(S.custom.slice(0, 40)), common = hist.length < 12 ? keep(FOODS.slice(0, 12)) : [];
+    return chips + section("goto", go.title, goFoods, 5) + section("latest", "Latest", latest, 5) + section("mine", "My foods and recipes", mine, 3) + section("common", "Common foods", common, 6) || `<p class="muted" style="padding:10px;margin:0">Type a food to search.</p>`;
+  }
+  // A saved or past food leads its group only when the words were typed, not just a close typo.
+  const q = searchQuery(typed), min = q.words.length * 15;
+  const personal = foods => keep(foods.map(f => ({ f, s: scoreFood(f.name, q) })).filter(x => x.s != null && x.s >= min).sort((a, b) => b.s - a.s).map(x => x.f));
+  const favHit = personal(favs), histHit = personal(hist.map(h => h.food)), mineHit = personal(S.custom), common = keep(rankFoods(typed).filter(f => !S.custom.includes(f)));
+  const html = section("fav", "Favorites", favHit, 3) + section("hist", "From your history", histHit, 4) + section("mine", "My foods and recipes", mineHit, 3) + section("common", "Common foods", common, 8);
+  return html || `<p class="muted" style="padding:10px;margin:0">No match. Try Describe, Scan, or Quick add.</p>`;
+}
+function refreshResults() {
+  const res = $("#res"); if (!res) return;
+  res.innerHTML = searchResultsHTML();
+  const i = M.sel ? M.list.indexOf(M.sel) : -1;
+  if (i >= 0) res.querySelectorAll(`[data-act=pick][data-i="${i}"]`).forEach(b => b.setAttribute("aria-pressed", "true"));
+}
+// The chosen food at the chosen amount, ready to log: a USDA food becomes a gram serving.
+function resolveSel() {
+  const f = M?.sel; if (!f) return null;
+  if (f.db) {
+    const grams = dbGrams(), amount = num($("#qty")?.value), unitName = $("#qtyUnit")?.value;
+    if (!(grams > 0)) return null;
+    const factor = grams / 100, shown = +amount.toFixed(2), serv = unitName === "portion" ? `${shown} × ${f.portion} (${+grams.toFixed(1)} g)` : unitName === "g" || unitName === "oz" ? `${shown} ${unitName}` : `${+grams.toFixed(1)} g`;
+    return { f: { name: f.name, serv, kcal: f.kcal * factor, p: f.p * factor, c: f.c * factor, f: f.f * factor, ...(f.n ? { n: scaleN(f.n, factor) } : {}) }, q: 1 };
+  }
+  const q = +selServings().toFixed(3);
+  return q > 0 ? { f, q } : null;
+}
+function chooserActions(f) {
+  const fav = isFav(f.name);
+  return `<span class="chooseracts"><button type="button" class="iconbtn quiet favbtn" data-pro="favtoggle" aria-pressed="${fav}" aria-label="${fav ? `Remove ${esc(f.name)} from favorites` : `Save ${esc(f.name)} to favorites with this amount`}">${ICONS.heart}</button><button class="btn primary" data-act="addsel">${M?.plate?.length ? "Add to plate" : "Add"}</button></span>`;
+}
+function toggleFavorite(btn) {
+  const f = M?.sel; if (!f || !S.profile) return;
+  if (isFav(f.name)) { S.profile.favs = favorites().filter(x => x.name !== f.name); setSave("Removed from favorites"); }
+  else {
+    const r = resolveSel(); if (!r) return;
+    S.profile.favs = [{ ...amountFood(r.f), qty: +r.q.toFixed(3) }, ...favorites()].slice(0, FAV_MAX);
+    setSave(favorites().length >= FAV_MAX ? `Saved. You can keep up to ${FAV_MAX} favorites.` : "Saved to favorites with this amount");
+  }
+  touch();
+  const fav = isFav(f.name);
+  btn.setAttribute("aria-pressed", fav);
+  btn.setAttribute("aria-label", fav ? `Remove ${f.name} from favorites` : `Save ${f.name} to favorites with this amount`);
+}
+// What the day will add up to after this food, and anything waiting on the plate.
+function impactHTML() {
+  const r = resolveSel(); if (!r) return "";
+  const t = totals(cursor), p = plateTotals(), g = dayPlan(cursor), k = key => t[key] + p[key] + r.f[key] * r.q;
+  if (!g.kcal) return `<p class="impact muted">Day after adding: ${fmt(k("kcal"))} kcal · ${Math.round(k("p"))}P ${Math.round(k("c"))}C ${Math.round(k("f"))}F</p>`;
+  const cols = [["Calories", "kcal", "--ink", ""], ["Protein", "p", "--protein", " g"], ["Carbs", "c", "--carbs", " g"], ["Fat", "f", "--fat", " g"]];
+  return `<div class="impact" role="group" aria-label="Day totals after adding">${cols.map(([label, key, color, u]) => {
+    const goal = g[key], before = t[key] + p[key], after = k(key), was = goal ? clamp(before / goal * 100, 0, 100) : 0, now = goal ? clamp(after / goal * 100, 0, 100) : 0;
+    return `<div class="${goal && after > goal * 1.05 ? "over" : ""}"><span>${label}</span><b>${fmt(after)}<small> / ${fmt(goal)}${u}</small></b><span class="impbar"><i style="width:${was}%;background:var(${color});opacity:.4"></i><i style="width:${now - was}%;background:var(${color})"></i></span></div>`;
+  }).join("")}</div>`;
+}
+function updateImpact() { const el = $("#impact"); if (el) el.innerHTML = impactHTML(); }
+
+/* The plate collects several foods so they log together. It stays with its day and meal if the sheet closes. */
+let keptPlate = null;
+const platedFor = meal => keptPlate && keptPlate.date === cursor && keptPlate.meal === meal ? keptPlate.items : [];
+function plateTotals(items = M?.plate || []) {
+  return items.reduce((t, x) => ({ kcal: t.kcal + x.f.kcal * x.q, p: t.p + x.f.p * x.q, c: t.c + x.f.c * x.q, f: t.f + x.f.f * x.q }), { kcal: 0, p: 0, c: 0, f: 0 });
+}
+function plateAdd(f, q) {
+  if (!M.plate) M.plate = [];
+  M.plate.push({ id: uid(), f: { ...amountFood(f), ...(f.items ? { items: f.items } : {}) }, q });
+  keptPlate = { date: cursor, meal: M.meal, items: M.plate };
+  refreshPlate();
+}
+function plateHTML() {
+  const items = M?.plate || [];
+  if (!items.length) return "";
+  const t = plateTotals(items), n = items.length, foods = `${n} ${n === 1 ? "food" : "foods"}`;
+  const list = M.plateOpen ? `<div class="platelist">${items.map(x => `<div class="plateitem"><span class="fooditem">${foodIcon(x.f.name)}<span><b>${esc(x.f.name)}</b><small>${x.q !== 1 ? `${+x.q.toFixed(2)} × ` : ""}${esc(x.f.serv)} · ${fmt(x.f.kcal * x.q)} kcal</small></span></span><button type="button" class="iconbtn quiet" data-pro="platedel" data-id="${x.id}" aria-label="Take ${esc(x.f.name)} off the plate">${ICONS.close}</button></div>`).join("")}</div>` : "";
+  return `${list}<div class="platebar"><button type="button" class="platesum" data-pro="platetoggle" aria-expanded="${!!M.plateOpen}"><b>Plate · ${foods}</b><small>${fmt(t.kcal)} kcal · ${Math.round(t.p)}P ${Math.round(t.c)}C ${Math.round(t.f)}F</small></button><button type="button" class="btn primary" data-pro="platelog">Log ${foods}</button></div>`;
+}
+function refreshPlate() {
+  const el = $("#plate"); if (el) el.innerHTML = plateHTML();
+  const add = $("#chooser [data-act=addsel]"); if (add) add.textContent = M.plate?.length ? "Add to plate" : "Add";
+  updateImpact();
+}
+function logPlate() {
+  const items = M?.plate || []; if (!items.length) return;
+  items.forEach(x => addEntry(x.f, x.q));
+  keptPlate = null; M.plate = [];
+  $("#dlg").close(); render();
+  setSave(`Logged ${items.length} ${items.length === 1 ? "food" : "foods"}`);
+}
+// The + on a result adds it at the amount it was last logged, or its listed serving, without opening it.
+function quickPlate(btn) {
+  const f = M?.list?.[+btn.dataset.i]; if (!f) return;
+  plateAdd(f, f.lastQty || 1);
+  btn.innerHTML = ICONS.check; btn.classList.add("done");
+  setTimeout(() => { if (btn.isConnected) { btn.innerHTML = ICONS.plus; btn.classList.remove("done"); } }, 900);
+}
+document.addEventListener("close", ev => {
+  if (ev.target.id !== "dlg" || !M?.plate?.length) return;
+  const n = M.plate.length;
+  setSave(`${n} ${n === 1 ? "food is" : "foods are"} still on your plate for ${mealsOff() ? "this day" : M.meal}. Open Add to log ${n === 1 ? "it" : "them"}.`);
+}, true);
 
 /* Nutrition label scanner */
 function loadOCR() {
@@ -777,7 +940,9 @@ const ICONS = {
   plus: svgIcon('<path d="M12 5v14M5 12h14"/>'),
   scan: svgIcon('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 8v8M12 8v8M16 8v8"/>'),
   copy: svgIcon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>'),
-  close: svgIcon('<path d="M18 6 6 18M6 6l12 12"/>')
+  close: svgIcon('<path d="M18 6 6 18M6 6l12 12"/>'),
+  heart: svgIcon('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>'),
+  check: svgIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>')
 };
 // Back, forward, and close are round buttons kept on the right edge of the screen.
 const closeButton = () => `<button type="button" class="edgebtn dlgclose" data-act="close" aria-label="Close">${ICONS.close}</button>`;
@@ -1070,6 +1235,12 @@ document.addEventListener("click", ev => {
     const { date, id } = editing; editing = null; $("#dlg").close(); removeEntry(date, id);
   }
   if (a === "undo") undoRemove();
+  if (a === "plateadd") quickPlate(b);
+  if (a === "platedel" && M?.plate) { const i = M.plate.findIndex(x => x.id === b.dataset.id); if (i >= 0) M.plate.splice(i, 1); if (!M.plate.length) M.plateOpen = false; refreshPlate(); }
+  if (a === "platetoggle" && M) { M.plateOpen = !M.plateOpen; refreshPlate(); }
+  if (a === "platelog") logPlate();
+  if (a === "favtoggle") toggleFavorite(b);
+  if (a === "resmore" && M) { (M.open || (M.open = new Set())).add(b.dataset.s); refreshResults(); }
   if (a === "explode") explodeRecipe();
   if (a === "splitrecipe") splitLoggedRecipe();
   if (a === "pdel" && M?.parse) { M.parse.items.splice(+b.dataset.i, 1); refreshParsed(); }
@@ -1675,8 +1846,8 @@ function servAmountInfo(f, q) {
   return parts.join(" · ");
 }
 function servChooserHTML(f) {
-  const keep = $("#qtyUnit")?.value === "serv", q = keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f);
-  return `<div class="dbamount"><label>Amount<input id="qty" type="number" inputmode="decimal" min="0.01" step="any" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span><button class="btn primary" data-act="addsel">Add</button></div>${(f.items?.length || (f.serv === "1 serving" && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}<div id="microInfo"></div>`;
+  const keep = !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f);
+  return `<div class="dbamount"><label>Amount<input id="qty" type="number" inputmode="decimal" min="0.01" step="any" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (f.serv === "1 serving" && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}<div id="microInfo"></div>`;
 }
 // Servings of a regular food, or grams of a USDA food, from the amount and unit chosen.
 function selServings() {

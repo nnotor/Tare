@@ -468,5 +468,64 @@ html.short #chooser #microInfo { display: none; }
 html.short #foodDbStatus { display: none; }
 @media (pointer: coarse) { .microcard .link, .mealtools .link { min-height: 40px; } }
 
+/* Search home and grouped results: each group is its own card, and the list uses the sheet's full height */
+#res.results { max-height: none; background: none; border-radius: 0; gap: 14px; align-content: start; }
+html.short #res.results { overflow: auto; }
+.dlgbody > #q { position: sticky; top: -4px; z-index: 3; box-shadow: 0 -6px 0 var(--bg), 0 6px 0 var(--bg); }
+.ressec { display: grid; background: var(--panel); border-radius: var(--radius-sm); overflow: hidden; }
+.ressec h3, .favbar h3 { margin: 0; padding: 11px 14px 3px; font: 650 12px/1.3 var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.favbar { display: grid; min-width: 0; }
+.favbar h3 { padding: 0 2px 7px; }
+.resrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--line); }
+.resrow:last-child { border-bottom: 0; }
+.resrow .result { border-bottom: 0; padding-right: 6px; }
+.resrow .result:only-child { grid-column: 1 / -1; }
+.resrow:has(.result[aria-pressed="true"]) { background: var(--raised); }
+.resrow .result[aria-pressed="true"] { background: none; }
+.plateplus { margin-right: 10px; width: 34px; height: 34px; background: var(--raised); color: var(--ink); }
+.plateplus.done { background: var(--carbs); color: var(--bg); }
+.resmore { background: none; border: 0; color: var(--muted); font: 650 13px var(--body); padding: 11px 14px; text-align: left; cursor: pointer; }
+.favchips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.favchips::-webkit-scrollbar { display: none; }
+.favchip { flex: none; display: grid; gap: 1px; max-width: 170px; text-align: left; background: var(--panel); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 8px 12px; color: var(--ink); cursor: pointer; }
+.favchip b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.favchip small { color: var(--muted); font-size: 12px; }
+.favchip[aria-pressed="true"] { border-color: var(--muted); background: var(--raised); }
+
+/* The amount chooser and the plate dock at the bottom of the add sheet */
+#dock { position: sticky; bottom: -16px; z-index: 2; display: grid; gap: 8px; background: var(--bg); }
+#dock:has(> :not(:empty)) { padding-block: 8px; }
+#dock #chooser:not(:empty) { position: static; background: var(--panel); border-radius: var(--radius-sm); padding: 10px 12px; }
+.chooseracts { display: flex; align-items: center; gap: 4px; }
+.favbtn[aria-pressed="true"] { color: var(--protein); }
+.favbtn[aria-pressed="true"] svg { fill: currentColor; }
+.platebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--ink); color: var(--bg); border-radius: var(--radius-sm); padding: 6px; }
+.platebar .btn.primary { background: var(--bg); color: var(--ink); }
+.platesum { display: grid; min-width: 0; text-align: left; background: none; border: 0; color: inherit; padding: 4px 8px; cursor: pointer; }
+.platesum b { font-size: 14px; }
+.platesum b::after { content: " ▴"; font-size: 11px; opacity: .6; }
+.platesum[aria-expanded="true"] b::after { content: " ▾"; }
+.platesum small { font-size: 12px; opacity: .7; }
+.platelist { display: grid; background: var(--panel); border-radius: var(--radius-sm); max-height: 34vh; overflow-y: auto; }
+.plateitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 4px 6px 14px; border-bottom: 1px solid var(--line); }
+.plateitem:last-child { border-bottom: 0; }
+.plateitem small { display: block; color: var(--muted); }
+
+/* The day's totals after the chosen food */
+.impact { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 10px 0 0; font-size: 12px; }
+p.impact { display: block; }
+.impact span:first-child { display: block; color: var(--muted); }
+.impact b { display: block; font-size: 14px; font-variant-numeric: tabular-nums; }
+.impact b small { display: block; color: var(--faint); font-size: 11px; font-weight: 500; }
+.impact .over b { color: var(--bad); }
+.impbar { display: flex; height: 4px; margin-top: 4px; background: var(--raised); border-radius: 999px; overflow: hidden; }
+.impbar i { display: block; height: 100%; }
+html.short #impact { display: none; }
+/* Shorter phones keep the results in view: the search field scrolls away and the day preview is left out */
+@media (max-height: 699px) {
+  .dlgbody > #q { position: static; box-shadow: none; }
+  #impact { display: none; }
+}
+
 /* Visible only to screen readers */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
