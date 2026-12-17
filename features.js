@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "31";
+window.TARE_FEATURES_BUILD = "32";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -854,7 +854,7 @@ function impactHTML() {
     return `<div class="${goal && after > goal * 1.05 ? "over" : ""}"><span>${label}</span><b>${fmt(after)}<small> / ${fmt(goal)}${u}</small></b><span class="impbar"><i style="width:${was}%;background:var(${color});opacity:.4"></i><i style="width:${now - was}%;background:var(${color})"></i></span></div>`;
   }).join("")}</div>`;
 }
-function updateImpact() { const el = $("#impact"); if (el) el.innerHTML = impactHTML(); syncFavBtn(); }
+function updateImpact() { const el = $("#impact"); if (el) el.innerHTML = impactHTML(); syncFavBtn(); $("#qtyerr")?.remove(); $("#qty")?.removeAttribute("aria-invalid"); }
 
 /* The plate collects several foods so they log together. It stays with its day and meal if the sheet closes. */
 let keptPlate = null;
@@ -1389,7 +1389,7 @@ function openEdit(id) {
   <label class="${mealsOff() ? "half" : "full"}">Time<input id="etime" name="time" type="time" value="${esc(e.t || "")}"></label>
   <label class="half">Serving<input id="cserv" name="serv" required maxlength="50" value="${esc(e.serv)}"></label>
   <label class="half">Servings eaten<input id="eqty" name="qty" type="text" inputmode="decimal" autocomplete="off" required value="${q}"></label>${fracButtons("eqty")}
-  <label class="half">Calories per serving<input id="ck" name="kcal" type="number" min="0" step="any" inputmode="decimal" required value="${shown.kcal}"></label>
+  <label class="half">Calories per serving<input id="ck" name="kcal" type="number" min="0" max="20000" step="any" inputmode="decimal" required value="${shown.kcal}"></label>
   <label class="half">Protein (g)<input id="cp" name="p" type="number" min="0" step="any" inputmode="decimal" required value="${shown.p}"></label>
   <label class="half">Carbs (g)<input id="cc" name="c" type="number" min="0" step="any" inputmode="decimal" required value="${shown.c}"></label>
   <label class="half">Fat (g)<input id="cf" name="f" type="number" min="0" step="any" inputmode="decimal" required value="${shown.f}"></label>
@@ -1416,6 +1416,7 @@ function saveEdit(d) {
   const e = from.foods[index], perN = scaledMicros(editing.perN), same = k => qty === editing.shown?.qty && String(d.get(k)) === editing.shown[k];
   const total = (k, round) => same(k) ? e[k] : round(num(d.get(k)) * qty), tenth = v => +v.toFixed(1);
   const next = { ...e, name: name.slice(0, 100), serv: String(d.get("serv")).trim().slice(0, 50), qty, meal: MEALS.includes(d.get("meal")) ? d.get("meal") : e.meal, kcal: total("kcal", Math.round), p: total("p", tenth), c: total("c", tenth), f: total("f", tenth) };
+  if (next.kcal > ENTRY_KCAL_MAX) return fail("That amount looks too large. Check it and try again.");
   if (perN) next.n = scaleN(perN, qty); else delete next.n;
   const time = String(d.get("time") || ""); if (isClock(time)) next.t = time; else delete next.t;
   const note = String(d.get("note") || "").trim(); if (note) next.note = note.slice(0, 200); else delete next.note;
@@ -1660,6 +1661,7 @@ document.addEventListener("input", ev => {
   if (t.id === "servAmt") applyServingAmount();
   if (t.dataset.servMacro && servState) readServingBase();
   if (t.id === "sqty" && $("#seat")) $("#seat").value = "";
+  if (t.id === "sqty" || t.closest?.("[data-form=scan]")) { $("#qtyerr")?.remove(); $("#sqty")?.removeAttribute("aria-invalid"); }
   if ($("#seatInfo")) syncEat();
   if ($("#editTotal")) updateEditTotal();
   if ($("#formMicro")) refreshFormMicros();
@@ -2330,4 +2332,17 @@ function changeQtyUnit(sel) {
     qty.value = sel.value === "kcal" || (sel.value === "w" && v >= 10) ? Math.round(v) : +v.toFixed(sel.value === "serv" ? 2 : 1);
   }
   sel.dataset.prev = sel.value;
+}
+
+// Add with an amount that can't be logged says why instead of doing nothing.
+// One entry over 20,000 kcal is almost always a typo (an extra zero, "1e9").
+const ENTRY_KCAL_MAX = 20000;
+function amountOK(r, boxId = "#qty") {
+  const box = $(boxId), msg = !r ? "Enter an amount above 0." : r.f.kcal * r.q > ENTRY_KCAL_MAX ? "That amount looks too large. Check it and try again." : "";
+  $("#qtyerr")?.remove();
+  if (!msg) { box?.removeAttribute("aria-invalid"); return true; }
+  const p = document.createElement("p"); p.id = "qtyerr"; p.className = "qtyerr"; p.setAttribute("role", "alert"); p.textContent = msg;
+  (boxId === "#qty" ? $("#impact") || $("#chooser .chooseracts") : box?.closest("form")?.querySelector("button[type=submit], .btn.primary"))?.before(p);
+  if (box) { box.setAttribute("aria-invalid", "true"); box.focus(); box.select?.(); }
+  return false;
 }
