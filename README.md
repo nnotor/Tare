@@ -102,7 +102,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Adapts to compact, foldable, and desktop screens
 - On iPhone Duo's outer screen, follows Apple's layout for side controls: back, forward, and close at the top below the status area, tabs at the bottom, and layouts sized to the space the rail leaves, on either side and in Split View. When the rail is too short for both, back and forward move to the page header
 - Keeps titles and buttons clear of rounded screen corners and the home indicator, and lists the screen size and safe areas iOS reports under **Plan** to help diagnose layout problems on a particular phone
-- Supports light and dark mode
+- Uses one dark theme, whatever your phone's light or dark setting
 - Uses camera zoom, flashlight, and continuous focus when the device allows it
 
 ## Install on iPhone
