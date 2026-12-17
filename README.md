@@ -45,6 +45,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Tap + on any result to put it on a plate at its remembered amount without leaving search, then log the whole plate at once. The plate stays with its meal if you close the sheet
 - Save a food to Favorites with the heart, and it keeps the amount you chose. Save the same food again at another amount, such as a 12 oz and a 16 oz latte, and each appears as its own favorite
 - Enter amounts as decimals or fractions (1/2, 1 1/2, ½), or tap ¼, ⅓, ½, ⅔, or ¾ under the amount
+- An amount of 0, an unreadable amount, or one entry over 20,000 kcal (usually an extra zero) is not logged: the sheet says why and keeps your entry so you can fix it
 - Preview your day's calories, protein, carbs, and fat after adding a food, before you log it
 - Build recipes, add custom foods, and remember corrected barcode values
 - Enter a recipe's cooked weight to get a per-serving weight in grams
