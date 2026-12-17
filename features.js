@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "30";
+window.TARE_FEATURES_BUILD = "31";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -548,8 +548,11 @@ function stemWord(w) {
   if (w.endsWith("s") && !/(ss|us)$/.test(w)) return w.slice(0, -1);
   return w;
 }
+// Common shorthand people type for foods.
+const SHORTHAND = [[/\b(pb\s*&\s*j|pbj|pb\s+and\s+j|pb\s+n\s+j)\b/gi, "peanut butter and jelly sandwich"], [/\bpb\b/gi, "peanut butter"], [/\bblts?\b/gi, "blt sandwich"]];
+const expandShorthand = s => SHORTHAND.reduce((t, [re, to]) => t.replace(re, to), String(s || ""));
 function searchQuery(text) {
-  const whole = String(text || "").trim().toLowerCase(), words = searchTokens(whole), stems = words.map(stemWord);
+  const whole = expandShorthand(text).trim().toLowerCase(), words = searchTokens(whole), stems = words.map(stemWord);
   return { whole, words, stems, phrase: stems.join(" ") };
 }
 function fuzzyHit(word, tokens) {
@@ -2064,11 +2067,18 @@ function cleanFoodWords(s, recipe) {
   return t;
 }
 // Phrases like "mac and cheese" stay whole when a food with that name exists.
+// Splits "toast and 2 eggs" into foods while keeping dishes like "mac and cheese" whole.
+const JOIN = /(\s+(?:and|with|w\/|plus|&)\s+)/, HAS_AMOUNT = /^(\d|[¼½¾⅓⅔⅛]|(a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|some|few|couple)\b)/i;
 function splitJoined(piece) {
+  // A part that starts with its own amount ("2 eggs", "a glass of milk") always begins a separate food.
+  // Only those joins are cut here; the rest of each group is judged on its own below.
+  const bits = piece.split(JOIN), groups = [bits[0]];
+  for (let i = 1; i < bits.length; i += 2) { if (HAS_AMOUNT.test(bits[i + 1].trim())) groups.push(bits[i + 1]); else groups[groups.length - 1] += bits[i] + bits[i + 1]; }
+  return groups.flatMap(splitDish);
+}
+function splitDish(piece) {
   const parts = piece.split(/\s+(?:and|with|w\/|plus|&)\s+/);
   if (parts.length < 2) return [piece];
-  // A part that starts with its own amount ("2 eggs", "a slice of toast") is always a separate food.
-  if (parts.slice(1).some(x => /^(\d|[¼½¾⅓⅔⅛]|(a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|some|few|couple)\b)/i.test(x.trim()))) return parts;
   const whole = cleanFoodWords(readAmount(piece).food), top = whole ? rankFoods(whole)[0] : null;
   if (top && /\b(and|with|&)\b/i.test(top.name)) return [piece];
   return parts;
@@ -2076,7 +2086,7 @@ function splitJoined(piece) {
 function splitFoodText(text, recipe) {
   // Photo text often reads "lb" as "1b" or "Ib" and "oz" as "0z".
   const fixed = String(text || "").replace(/\r/g, "").replace(/(\d[\d./]*\)?\s*)[1Il|]bs?\b/g, "$1lb").replace(/(\d[\d./]*\)?\s*)0z\b/gi, "$1oz");
-  const lines = normalizeFractions(fixed).split(/\n|;/).map(l => l.replace(/^\s*([-*•·▢□]|\d+[.)]\s)\s*/, "").trim()).filter(Boolean);
+  const lines = normalizeFractions(expandShorthand(fixed)).split(/\n|;/).map(l => l.replace(/^\s*([-*•·▢□]|\d+[.)]\s)\s*/, "").trim()).filter(Boolean);
   // A recipe's first line is usually its title.
   if (recipe && lines.length >= 3 && titleFromText(lines[0])) lines.shift();
   const pieces = [];

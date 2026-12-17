@@ -149,7 +149,7 @@ dialog::before{content:"";position:absolute;inset:0 0 auto;height:var(--safe-top
 <dialog id="dlg" aria-label="Add food"></dialog>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 
-<script>window.TARE_BUILD="30";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
+<script>window.TARE_BUILD="31";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
 <script src="features.js"></script>
 <script>if(window.TARE_FEATURES_BUILD!==window.TARE_BUILD)window.repairTareBuild();else try{sessionStorage.removeItem("tare-build-repair")}catch(e){}</script>
 <script>
@@ -250,6 +250,13 @@ Pizza, pepperoni|1 slice|313|13|36|13
 Hamburger with bun|1 burger|354|20|29|17
 Cheeseburger with bun|1 burger|535|30|40|28
 Burrito, beef and bean|1 burrito|560|24|64|22
+Sandwich, peanut butter and jelly|1 sandwich|396|12|49|18
+Sandwich, peanut butter|1 sandwich|340|12|35|18
+Sandwich, grilled cheese|1 sandwich|421|15|29|28
+Sandwich, ham and cheese|1 sandwich|300|19|30|11
+Sandwich, BLT|1 sandwich|384|15|30|22
+Sandwich, turkey|1 sandwich|230|16|32|3
+Sandwich, tuna salad|1 sandwich|341|21|38|12
 Coffee, black|1 cup|2|0.3|0|0
 Latte with whole milk|12 oz|180|10|14|9
 Orange juice|240 ml|112|1.7|26|0.5
