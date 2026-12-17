@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "29";
+window.TARE_FEATURES_BUILD = "30";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -1676,6 +1676,12 @@ document.addEventListener("input", ev => {
   if (t.id === "rq") { M.recipe.q = t.value; const box = $("#rRes"); if (box) box.innerHTML = recipeResults(M.recipe); }
 });
 document.addEventListener("toggle", ev => { if (ev.target.id === "rimport" && M?.parse) M.parse.open = ev.target.open; }, true);
+// Enter in the amount adds the chosen food, as the Add button does.
+document.addEventListener("keydown", ev => {
+  if (ev.target.id !== "qty" || ev.key !== "Enter" || ev.isComposing || !M?.sel) return;
+  ev.preventDefault();
+  $("#dlg [data-act=addsel]")?.click();
+});
 document.addEventListener("keydown", ev => {
   if (ev.target.id !== "q" || ev.key !== "Enter" || ev.isComposing) return;
   ev.preventDefault();
@@ -2047,6 +2053,8 @@ function readAmount(text) {
 const WORD_SWAPS = [[/\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\bfries\b/g, "french fries"], [/\bspuds?\b/g, "potato"]];
 // Grams per milliliter for foods whose entry has no cup or spoon measure. Used only as a flagged guess.
 const DENSITY = [[/\b(rolled oats|oats|oatmeal|granola|muesli)\b.*\b(dry|rolled|old fashioned|steel cut|quick)\b|^oats\b/, .34], [/\b(cereal|flakes|puffed|crisps?)\b/, .15], [/\bflour\b/, .52], [/\bcocoa\b/, .35], [/\b(protein|whey|casein)\b.*\bpowder|\bwhey\b/, .4], [/\bsugars?, brown\b|\bbrown sugar/, .92], [/\bsugar\b/, .83], [/\b(honey|syrup|molasses)\b/, 1.4], [/\b(peanut|almond|cashew|nut|seed) butter|\btahini\b/, 1.07], [/\b(oil|ghee)\b/, .91], [/\bbutter\b/, .95], [/\b(rice|quinoa|couscous|lentils?|beans?|chickpeas?)\b.*\b(raw|dry|uncooked)\b/, .78], [/\b(rice|quinoa|couscous|beans?|lentils?|chickpeas?)\b/, .7], [/\b(pasta|noodles?|macaroni|spaghetti)\b/, .58], [/\b(almonds?|walnuts?|cashews?|peanuts?|pecans?|nuts?|pistachios?)\b/, .58], [/\bcheese\b.*\b(shredded|grated)\b|\bparmesan\b/, .47], [/\b(spinach|lettuce|greens|kale|arugula)\b/, .13], [/\b(berr(y|ies)|grapes?|cherr(y|ies))\b/, .62], [/\b(milk|juice|water|broth|stock|yogurt|kefir|cream|soup|coffee|tea|beverage|drink|soda|cola|beer|wine)\b/, 1.02]];
+// Drinks and other liquids weigh about 1 g per ml, so a volume converts reliably for them.
+const LIQUID = DENSITY[DENSITY.length - 1][0], liquidDensity = name => LIQUID.test(String(name).toLowerCase()) && !/\b(sour|whipped|powder|dry|dehydrated)\b/i.test(name);
 const densityGuess = name => { const l = String(name).toLowerCase(); for (const [re, d] of DENSITY) if (re.test(l)) return d; return .6; };
 function cleanFoodWords(s, recipe) {
   let t = String(s).toLowerCase().replace(recipe ? /,/g : /$^/, " ").replace(PREP_WORDS, " ");
@@ -2059,6 +2067,8 @@ function cleanFoodWords(s, recipe) {
 function splitJoined(piece) {
   const parts = piece.split(/\s+(?:and|with|w\/|plus|&)\s+/);
   if (parts.length < 2) return [piece];
+  // A part that starts with its own amount ("2 eggs", "a slice of toast") is always a separate food.
+  if (parts.slice(1).some(x => /^(\d|[¼½¾⅓⅔⅛]|(a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|some|few|couple)\b)/i.test(x.trim()))) return parts;
   const whole = cleanFoodWords(readAmount(piece).food), top = whole ? rankFoods(whole)[0] : null;
   if (top && /\b(and|with|&)\b/i.test(top.name)) return [piece];
   return parts;
@@ -2111,7 +2121,8 @@ function convertAmount(f, q) {
   if (f.db) {
     const p = f.portion && f.portionGrams ? servingShape(f.portion, f.portionGrams) : null;
     if (q.g) return { amt: q.g, sure: true };
-    if (q.ml) return p?.ml ? { amt: q.ml * p.g / p.ml, sure: true } : { amt: q.ml * densityGuess(f.name), sure: false };
+    // A whipped portion (a cup of whipped cream weighs half as much) does not apply to a poured amount.
+    if (q.ml) return p?.ml && !/\bwhipped\b/i.test(f.portion) ? { amt: q.ml * p.g / p.ml, sure: true } : { amt: q.ml * densityGuess(f.name), sure: liquidDensity(f.name) };
     if (p) return { amt: n / (p.count || 1) * p.g, sure: !q.cw || !p.word || stemWord(q.cw) === p.word || !given };
     return { amt: n * 100, sure: !given };
   }
