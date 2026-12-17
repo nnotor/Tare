@@ -43,10 +43,12 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Open search on your favorites, the foods you usually eat around this time of day, and your latest foods, each at the amount you logged last
 - See search results grouped into Favorites, From your history, My foods and recipes, and Common foods, with the foods you eat first
 - Tap + on any result to put it on a plate at its remembered amount without leaving search, then log the whole plate at once. The plate stays with its meal if you close the sheet
-- Save a food to Favorites with the heart, and it keeps the amount you chose
+- Save a food to Favorites with the heart, and it keeps the amount you chose. Save the same food again at another amount, such as a 12 oz and a 16 oz latte, and each appears as its own favorite
+- Enter amounts as decimals or fractions (1/2, 1 1/2, ½), or tap ¼, ⅓, ½, ⅔, or ¾ under the amount
 - Preview your day's calories, protein, carbs, and fat after adding a food, before you log it
 - Build recipes, add custom foods, and remember corrected barcode values
 - Enter a recipe's cooked weight to get a per-serving weight in grams
+- Keep a recipe's directions with it. Importing a recipe fills them in from the Directions, Instructions, or Method section and leaves those steps out of the ingredients
 - Share a recipe or saved food with a link. The food is inside the link itself, so nothing is uploaded
 - Add a note to any food entry, and a note to each day
 - Import a recipe's ingredients by pasting the list from a website or photographing a cookbook page
@@ -75,6 +77,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - See top food contributors and calorie timing by meal or by time of day
 - Review 35 nutrients on the Log screen and while adding foods, grouped into carbohydrates, fats, minerals, vitamins, and other, when food data includes them
 - Set your own floor, target, and ceiling for any nutrient, and pin up to four under your macros on Log
+- Tap a nutrient on Log to see which of the day's foods supplied it
 - Find foods high in protein, fiber, potassium, calcium, iron, vitamin C, or vitamin D, ranked per calorie or per 100 g, and log one with a tap
 
 ### Fasting timer
