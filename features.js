@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "27";
+window.TARE_FEATURES_BUILD = "28";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -252,14 +252,15 @@ function calorieFloor() {
 }
 // With rollover on, calories left over or eaten beyond the target on finished days of the week (Sunday to Saturday)
 // are spread over the days left, within 40% of each day's own target. Days with no food logged carry nothing.
+// Rollover never takes a day below the calorie floor, and fasting days keep their own target.
 function dayPlan(date) {
   const g = baseDayPlan(date);
-  if (!S.profile?.rollover || !g.kcal) return g;
+  if (!S.profile?.rollover || !g.kcal || g.type === "fast") return g;
   const dow = parse(date).getDay(), start = add(date, -dow), end = add(start, 6), cut = date < today() ? date : today();
   if (cut > end) return g;
   let carry = 0;
   for (let d = start; d < cut; d = add(d, 1)) { const x = peek(d); if (x.foods.length && !x.skip) carry += baseDayPlan(d).kcal - totals(d).kcal; }
-  const left = between(cut, end) + 1, kcal = Math.round(clamp(g.kcal + carry / left, g.kcal * .6, g.kcal * 1.4) / 10) * 10, delta = kcal - g.kcal;
+  const left = between(cut, end) + 1, low = Math.max(g.kcal * .6, Math.min(g.kcal, calorieFloor())), kcal = Math.round(clamp(g.kcal + carry / left, low, g.kcal * 1.4) / 10) * 10, delta = kcal - g.kcal;
   if (!delta) return g;
   const share = g.c * 4 + g.f * 9 || 1, c = Math.max(0, Math.round(g.c + delta * (g.c * 4 / share) / 4)), f = Math.max(0, Math.round(g.f + delta * (g.f * 9 / share) / 9));
   return { ...g, kcal, c, f, rolled: delta };
@@ -1159,9 +1160,10 @@ async function shareFood() {
 }
 let sharedFood = null;
 function openSharedFromLink() {
-  const m = location.hash.match(/^#share=([A-Za-z0-9_-]{4,60000})$/); if (!m) return;
+  const m = location.hash.match(/^#share=(.*)$/s); if (!m) return;
   history.replaceState(null, "", location.pathname + location.search);
-  try { const x = JSON.parse(fromB64(m[1])); sharedFood = x?.v === 1 ? cleanCustom([x.food])[0] : null; } catch (e) { sharedFood = null; }
+  const code = m[1].replace(/=+$/, "");
+  try { if (!/^[A-Za-z0-9_-]{4,60000}$/.test(code)) throw new Error("link"); const x = JSON.parse(fromB64(code)); sharedFood = x?.v === 1 ? cleanCustom([x.food])[0] : null; } catch (e) { sharedFood = null; }
   if (!sharedFood) { setSave("That shared link is not a Tare food or recipe."); return; }
   const f = sharedFood, have = savedFood(f.name), what = f.recipe ? "recipe" : "food";
   $("#dlg").setAttribute("aria-label", `Shared ${what}`);
