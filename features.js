@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "32";
+window.TARE_FEATURES_BUILD = "33";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -537,7 +537,9 @@ function editDistance(a, b, max) {
   }
   return prev[b.length];
 }
-const searchTokens = text => String(text).toLowerCase().split(/[^a-z0-9%]+/).filter(Boolean);
+// Accents fold to plain letters, so "café", "açaí" and "jalapeño" match the database spelling.
+const fold = text => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").toLowerCase();
+const searchTokens = text => fold(text).split(/[^a-z0-9%]+/).filter(Boolean);
 // Plural and singular forms share a stem, so "eggs" finds "Egg, large" and "blueberry" finds "Blueberries".
 function stemWord(w) {
   if (w.length < 4) return w;
@@ -552,7 +554,7 @@ function stemWord(w) {
 const SHORTHAND = [[/\b(pb\s*&\s*j|pbj|pb\s+and\s+j|pb\s+n\s+j)\b/gi, "peanut butter and jelly sandwich"], [/\bpb\b/gi, "peanut butter"], [/\bblts?\b/gi, "blt sandwich"]];
 const expandShorthand = s => SHORTHAND.reduce((t, [re, to]) => t.replace(re, to), String(s || ""));
 function searchQuery(text) {
-  const whole = expandShorthand(text).trim().toLowerCase(), words = searchTokens(whole), stems = words.map(stemWord);
+  const whole = fold(expandShorthand(text).trim()), words = searchTokens(whole), stems = words.map(stemWord);
   return { whole, words, stems, phrase: stems.join(" ") };
 }
 function fuzzyHit(word, tokens) {
@@ -575,14 +577,28 @@ function matchScore(lower, tokens, stems, joined, q, fuzzy) {
   return score;
 }
 function scoreFood(name, q) {
-  const lower = String(name).toLowerCase(), tokens = searchTokens(lower), stems = tokens.map(stemWord);
+  const lower = fold(name), tokens = searchTokens(lower), stems = tokens.map(stemWord);
   const score = matchScore(lower, tokens, stems, stems.join(" "), q, true);
   return score == null ? null : score - Math.min(lower.length, 40) / 10;
 }
 function rankFoods(query) { return rankFoodsScored(query).map(x => x.food); }
 function rankFoodsScored(query) {
   const q = searchQuery(query);
-  if (!q.words.length) return [];
+  return q.words.length ? rankFoodsFor(q) : [];
+}
+// For the search box only: when every word must match and one matches nothing ("café latte"),
+// show the closest results without that word, and say which words they are for.
+function rankFoodsLoose(query) {
+  const q = searchQuery(query), ranked = q.words.length ? rankFoodsFor(q) : [];
+  if (ranked.length || q.words.length < 2 || q.words.length > 6) return { foods: ranked.map(x => x.food), used: null };
+  let best = [], used = null;
+  for (let i = 0; i < q.words.length; i++) {
+    const words = q.words.filter((_, j) => j !== i).join(" "), tryRank = rankFoodsFor(searchQuery(words));
+    if (tryRank.length && (!best.length || tryRank[0].score > best[0].score)) { best = tryRank; used = words; }
+  }
+  return { foods: best.map(x => x.food), used };
+}
+function rankFoodsFor(q) {
   const usual = smartFoods(M.meal, 60), boost = new Map(usual.map((f, i) => [f.name, 26 - Math.min(i, 20)])), seen = new Set(), ranked = [];
   for (const food of [...S.custom, ...usual.filter(f => !foodDbNames.has(f.name)), ...FOODS]) {
     const plain = `n:${food.name}|${food.serv}`, key = food.barcode ? `b:${food.barcode}` : plain;
@@ -600,7 +616,7 @@ function rankFoodsScored(query) {
 }
 const foodKey = f => f.barcode ? `b:${f.barcode}` : `n:${f.name}|${f.serv}`;
 function highlightName(name, query = M?.q) {
-  const text = String(name), lower = text.toLowerCase(), marks = new Array(text.length).fill(false);
+  const text = String(name).normalize("NFC"), folded = fold(text), lower = folded.length === text.length ? folded : text.toLowerCase(), marks = new Array(text.length).fill(false);
   for (const typed of searchTokens(query || "")) {
     const stem = stemWord(typed), word = lower.includes(typed) || !lower.includes(stem) ? typed : stem;
     const at = lower.search(new RegExp(`(^|[^a-z0-9%])${word.replace(/[%]/g, "\\$&")}`));
@@ -805,8 +821,8 @@ function searchResultsHTML() {
   const personal = foods => keep(foods.map(f => ({ f, s: scoreFood(f.name, q) })).filter(x => x.s != null && x.s >= min).sort((a, b) => b.s - a.s).map(x => x.f));
   const favHit = favs.map(f => ({ f, s: scoreFood(f.name, q) })).filter(x => x.s != null && x.s >= min).sort((a, b) => b.s - a.s).map(x => x.f);
   favHit.forEach(f => taken.add(f.name));
-  const histHit = personal(hist.map(h => h.food)), mineHit = personal(S.custom), common = keep(rankFoods(typed).filter(f => !S.custom.includes(f)));
-  const html = section("fav", "Favorites", favHit, 3) + section("hist", "From your history", histHit, 4) + section("mine", "My foods and recipes", mineHit, 3) + section("common", "Common foods", common, 8);
+  const histHit = personal(hist.map(h => h.food)), mineHit = personal(S.custom), loose = rankFoodsLoose(typed), common = keep(loose.foods.filter(f => !S.custom.includes(f)));
+  const html = section("fav", "Favorites", favHit, 3) + section("hist", "From your history", histHit, 4) + section("mine", "My foods and recipes", mineHit, 3) + section("common", loose.used && !favHit.length && !histHit.length && !mineHit.length ? `No exact match. Closest for "${loose.used}"` : "Common foods", common, 8);
   return html || `<p class="muted" style="padding:10px;margin:0">No match. Try Describe, Scan, or Quick add.</p>`;
 }
 function refreshResults() {
