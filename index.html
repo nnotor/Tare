@@ -149,7 +149,7 @@ dialog::before{content:"";position:absolute;inset:0 0 auto;height:var(--safe-top
 <dialog id="dlg" aria-label="Add food"></dialog>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 
-<script>window.TARE_BUILD="27";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
+<script>window.TARE_BUILD="28";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
 <script src="features.js"></script>
 <script>if(window.TARE_FEATURES_BUILD!==window.TARE_BUILD)window.repairTareBuild();else try{sessionStorage.removeItem("tare-build-repair")}catch(e){}</script>
 <script>
@@ -372,7 +372,7 @@ function drawCharts(){const dates=chartDates(),W=Math.max(280,$("#c1").clientWid
 
 /* Add-food dialog */
 function recent(){const seen=new Set(),o=[];Object.keys(S.days).sort().reverse().some(d=>{for(const e of S.days[d].foods){if(!seen.has(e.name)&&e.qty){seen.add(e.name);o.push({name:e.name,serv:e.serv,kcal:e.kcal/e.qty,p:e.p/e.qty,c:e.c/e.qty,f:e.f/e.qty})}}return o.length>=8});return o}
-function openAdd(meal,tab="search"){M={meal,tab,q:"",sel:null,scan:{state:"idle"},plate:platedFor(meal)};renderDlg();$("#dlg").showModal();fitAddTabs();if(tab==="scan")startScan();else $("#q")?.focus()}
+function openAdd(meal,tab="search",at){M={meal,tab,q:"",sel:null,scan:{state:"idle"},plate:platedFor(meal),...(isClock(at)?{at}:{})};renderDlg();$("#dlg").showModal();fitAddTabs();if(tab==="scan")startScan();else $("#q")?.focus()}
 function resultsHTML(){return searchResultsHTML()}
 function chooserHTML(){if(!M.sel)return"";if(M.sel.db)return dbChooserHTML(M.sel);return servChooserHTML(M.sel)}
 function updateQty(){const el=$("#qtyInfo");if(!el||!M.sel)return;if(M.sel.db){updateDbAmount();updateImpact();return}const q=selServings(),f=M.sel;el.innerHTML=servAmountInfo(f,q);setMicroPanel("#microInfo",f.n,q);updateImpact()}
@@ -383,7 +383,7 @@ function renderDlg(){const tab=M.tab;let body="";
   if(tab==="label")body=labelBody();
   if(tab==="recipe")body=recipeBody();
   if(tab==="custom")body=`<form class="form" data-form="custom"><p class="muted full" style="margin:0;font-size:13px">Log calories or macros on their own, or name the food to save it for next time.</p><label class="full">Name<input id="cname" name="name" maxlength="80" placeholder="Optional for a quick add"></label><label>Serving<input id="cserv" name="serv" value="1 serving" required maxlength="40"></label><label class="half">Calories<input id="ck" name="kcal" type="number" min="0" step="any" inputmode="numeric" placeholder="From macros"></label><label class="half">Protein (g)<input id="cp" name="p" type="number" min="0" step="any" inputmode="decimal" value="0"></label><label class="half">Carbs (g)<input id="cc" name="c" type="number" min="0" step="any" inputmode="decimal" value="0"></label><label class="half">Fat (g)<input id="cf" name="f" type="number" min="0" step="any" inputmode="decimal" value="0"></label><label style="display:flex;align-items:center;gap:7px"><input id="csave" name="save" type="checkbox" checked style="width:auto">Save to my foods</label><p class="err full" id="customErr" hidden></p><div class="full"><button class="btn primary">Add food</button></div></form>`;
-  $("#dlg").setAttribute("aria-label",mealsOff()?"Add food":`Add to ${M.meal}`);$("#dlg").innerHTML=`<div class="dlgwrap"><div class="dlghead"><div class="mealhead"><div class="titlebox"><h2>${mealsOff()?"Add food":`Add to ${esc(M.meal)}`}</h2>${cursor!==today()?`<span class="dlgdate">${esc(long(cursor))}</span>`:""}</div></div>${closeButton()}<div class="seg addtabs" role="group" aria-label="Add method">${[["search","Search"],["describe","Describe"],["scan","Scan"],["label","Label"],["recipe","Recipe"],["custom","Quick add"]].map(t=>`<button type="button" data-act="tab" data-t="${t[0]}" aria-pressed="${tab===t[0]}">${t[1]}</button>`).join("")}</div></div><div class="dlgbody">${body}</div></div>`;updateQty();afterDlg()}
+  $("#dlg").setAttribute("aria-label",mealsOff()?"Add food":`Add to ${M.meal}`);$("#dlg").innerHTML=`<div class="dlgwrap"><div class="dlghead"><div class="mealhead"><div class="titlebox"><h2>${mealsOff()?"Add food":`Add to ${esc(M.meal)}`}</h2>${cursor!==today()||M.at?`<span class="dlgdate">${esc([cursor!==today()?long(cursor):"",M.at?`At ${clockLabel(M.at)}`:""].filter(Boolean).join(" · "))}</span>`:""}</div></div>${closeButton()}<div class="seg addtabs" role="group" aria-label="Add method">${[["search","Search"],["describe","Describe"],["scan","Scan"],["label","Label"],["recipe","Recipe"],["custom","Quick add"]].map(t=>`<button type="button" data-act="tab" data-t="${t[0]}" aria-pressed="${tab===t[0]}">${t[1]}</button>`).join("")}</div></div><div class="dlgbody">${body}</div></div>`;updateQty();afterDlg()}
 function addEntry(f,q=1){const x=day(cursor);x.foods.push({id:uid(),...entryTime(cursor),name:String(f.name).slice(0,100),serv:String(f.serv||"1 serving").slice(0,50),qty:q,meal:M.meal,kcal:Math.round(f.kcal*q),p:+(f.p*q).toFixed(1),c:+(f.c*q).toFixed(1),f:+(f.f*q).toFixed(1),...(f.n?{n:scaleN(f.n,q)}:{})});touch(cursor)}
 
 /* Barcode scanning */
@@ -464,7 +464,7 @@ async function exportData(){const name=`tare-backup-${today()}.json`,stamp=today
 document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-act]");if(!b)return;const a=b.dataset.act;
   if(a==="view"){view=b.dataset.v;setup=false;rememberView();render();scrollTo(0,0)}
   if(a==="day"){cursor=add(cursor,+b.dataset.n);if(cursor>maxDay())cursor=maxDay();render()}
-  if(a==="add"){openAdd(b.dataset.meal,b.dataset.tab||"search");if(b.dataset.at){M.at=b.dataset.at;const d=$(".dlgdate")||$("#dlg h2");if(d)d.insertAdjacentHTML("afterend",`<span class="dlgdate">At ${esc(clockLabel(M.at))}</span>`)}}
+  if(a==="add")openAdd(b.dataset.meal,b.dataset.tab||"search",b.dataset.at);
   if(a==="remove")removeEntry(cursor,b.dataset.id);
   if(a==="copyday"){day(cursor).foods=peek(add(cursor,-1)).foods.map(e=>({...e,id:uid()}));touch(cursor);render()}
   if(a==="range"){range=+b.dataset.r;render()}
