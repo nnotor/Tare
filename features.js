@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "28";
+window.TARE_FEATURES_BUILD = "29";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -124,7 +124,7 @@ function cleanCustom(list) {
   return list.filter(f => f && typeof f === "object" && String(f.name || "").trim()).slice(0, 300).map(f => {
     const n = cleanN(f.n), barcode = String(f.barcode || "").replace(/\D/g, "").slice(0, 14);
     const items = f.recipe === true && Array.isArray(f.items) ? f.items.filter(i => i && i.food && String(i.food.name || "").trim() && num(i.qty) > 0).slice(0, 80).map(i => ({ food: cleanIngredient(i.food), qty: safeNumber(i.qty, .001, 1000, 1) })) : [];
-    return { name: String(f.name).trim().slice(0, 100), serv: String(f.serv || "1 serving").slice(0, 50), kcal: safeNumber(f.kcal, 0, 10000), p: safeNumber(f.p, 0, 1000), c: safeNumber(f.c, 0, 2000), f: safeNumber(f.f, 0, 1000), ...(barcode ? { barcode } : {}), ...(f.recipe === true ? { recipe: true } : {}), ...(n ? { n } : {}), ...(items.length ? { items, servings: safeNumber(f.servings, .1, 1000, 1) } : {}) };
+    return { name: String(f.name).trim().slice(0, 100), serv: String(f.serv || "1 serving").slice(0, 50), kcal: safeNumber(f.kcal, 0, 10000), p: safeNumber(f.p, 0, 1000), c: safeNumber(f.c, 0, 2000), f: safeNumber(f.f, 0, 1000), ...(barcode ? { barcode } : {}), ...(f.recipe === true ? { recipe: true } : {}), ...(n ? { n } : {}), ...(items.length ? { items, servings: safeNumber(f.servings, .1, 1000, 1) } : {}), ...(f.recipe === true && typeof f.steps === "string" && f.steps.trim() ? { steps: f.steps.trim().slice(0, STEPS_MAX) } : {}) };
   });
 }
 function cleanIngredient(f) {
@@ -685,7 +685,7 @@ function searchFoodDb(q) {
 }
 function dbChooserHTML(f) {
   const usual = usualAmount(f);
-  return `<div class="dbamount"><label>Amount<input id="qty" type="number" inputmode="decimal" min="0.01" step="any" value="${usual ? Math.round(usual) : 100}"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div><div id="microInfo"></div>`;
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${usual ? Math.round(usual) : 100}"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div><div id="microInfo"></div>`;
 }
 function dbGrams() {
   const amount = num($("#qty")?.value), unitName = $("#qtyUnit")?.value;
@@ -711,7 +711,19 @@ function searchTools() {
    into favorites, history, saved foods, and common foods, so the foods you eat come first. */
 const FAV_MAX = 40;
 const favorites = () => S.profile?.favs || [];
-const isFav = name => favorites().some(x => x.name === name);
+// A favorite is a food at one amount, so the same food can be saved at several amounts (a 12 oz and a 16 oz latte).
+const favId = x => `${x.name}\u0000${x.serv}\u0000${+num(x.qty ?? x.lastQty ?? 1).toFixed(3)}`;
+function selFavIndex() {
+  const r = resolveSel(); if (!r) return -1;
+  const id = favId({ name: r.f.name, serv: r.f.serv, qty: r.q });
+  return favorites().findIndex(x => favId(x) === id);
+}
+function syncFavBtn() {
+  const btn = $("#dlg .favbtn"), f = M?.sel; if (!btn || !f) return;
+  const fav = selFavIndex() >= 0, others = favorites().some(x => x.name === f.name);
+  btn.setAttribute("aria-pressed", fav);
+  btn.setAttribute("aria-label", fav ? `Remove this amount of ${f.name} from favorites` : others ? `Save this amount of ${f.name} as another favorite` : `Save ${f.name} to favorites with this amount`);
+}
 const amountFood = (f, qty) => ({ name: f.name, serv: f.serv, kcal: f.kcal, p: f.p, c: f.c, f: f.f, ...(f.n ? { n: f.n } : {}), ...(qty && qty !== 1 ? { lastQty: qty } : {}) });
 function cleanFavs(list) {
   if (!Array.isArray(list)) return [];
@@ -777,9 +789,10 @@ function searchResultsHTML() {
     return `<section class="ressec" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${shown.map(row).join("")}${more > 0 ? `<button type="button" class="resmore" data-pro="resmore" data-s="${key}">Show ${more} more</button>` : ""}</section>`;
   };
   const favs = favorites().map(x => amountFood(x, x.qty)), hist = [...foodHistory().values()];
+  const dupName = name => favs.filter(f => f.name === name).length > 1, favAmount = f => `${f.lastQty && f.lastQty !== 1 ? `${+f.lastQty.toFixed(2)} × ` : ""}${f.serv}`;
   if (!typed) {
     favs.forEach(f => taken.add(f.name));
-    const chips = favs.length ? `<section class="favbar" aria-label="Favorites"><h3>Favorites</h3><div class="favchips">${favs.map(f => { const i = list.push(f) - 1; return `<button type="button" class="favchip" data-act="pick" data-i="${i}" aria-pressed="false"><b>${esc(f.name)}</b><small>${fmt(f.kcal * (f.lastQty || 1))} kcal</small></button>`; }).join("")}</div></section>` : "";
+    const chips = favs.length ? `<section class="favbar" aria-label="Favorites"><h3>Favorites</h3><div class="favchips">${favs.map(f => { const i = list.push(f) - 1; return `<button type="button" class="favchip" data-act="pick" data-i="${i}" aria-pressed="false"><b>${esc(f.name)}</b><small>${dupName(f.name) ? `${esc(favAmount(f))} · ` : ""}${fmt(f.kcal * (f.lastQty || 1))} kcal</small></button>`; }).join("")}</div></section>` : "";
     const go = goToFoods(), goFoods = keep(go.foods), latest = keep(hist.sort((a, b) => b.at.localeCompare(a.at)).map(h => h.food)).slice(0, 15);
     const mine = keep(S.custom.slice(0, 40)), common = hist.length < 12 ? keep(FOODS.slice(0, 12)) : [];
     return chips + section("goto", go.title, goFoods, 5) + section("latest", "Latest", latest, 5) + section("mine", "My foods and recipes", mine, 3) + section("common", "Common foods", common, 6) || `<p class="muted" style="padding:10px;margin:0">Type a food to search.</p>`;
@@ -787,7 +800,9 @@ function searchResultsHTML() {
   // A saved or past food leads its group only when the words were typed, not just a close typo.
   const q = searchQuery(typed), min = q.words.length * 15;
   const personal = foods => keep(foods.map(f => ({ f, s: scoreFood(f.name, q) })).filter(x => x.s != null && x.s >= min).sort((a, b) => b.s - a.s).map(x => x.f));
-  const favHit = personal(favs), histHit = personal(hist.map(h => h.food)), mineHit = personal(S.custom), common = keep(rankFoods(typed).filter(f => !S.custom.includes(f)));
+  const favHit = favs.map(f => ({ f, s: scoreFood(f.name, q) })).filter(x => x.s != null && x.s >= min).sort((a, b) => b.s - a.s).map(x => x.f);
+  favHit.forEach(f => taken.add(f.name));
+  const histHit = personal(hist.map(h => h.food)), mineHit = personal(S.custom), common = keep(rankFoods(typed).filter(f => !S.custom.includes(f)));
   const html = section("fav", "Favorites", favHit, 3) + section("hist", "From your history", histHit, 4) + section("mine", "My foods and recipes", mineHit, 3) + section("common", "Common foods", common, 8);
   return html || `<p class="muted" style="padding:10px;margin:0">No match. Try Describe, Scan, or Quick add.</p>`;
 }
@@ -810,21 +825,20 @@ function resolveSel() {
   return q > 0 ? { f, q } : null;
 }
 function chooserActions(f) {
-  const fav = isFav(f.name);
+  const fav = favorites().some(x => favId(x) === favId({ name: f.name, serv: f.serv, qty: f.lastQty || 1 }));
   return `<span class="chooseracts"><button type="button" class="iconbtn quiet favbtn" data-pro="favtoggle" aria-pressed="${fav}" aria-label="${fav ? `Remove ${esc(f.name)} from favorites` : `Save ${esc(f.name)} to favorites with this amount`}">${ICONS.heart}</button><button class="btn primary" data-act="addsel">${M?.plate?.length ? "Add to plate" : "Add"}</button></span>`;
 }
 function toggleFavorite(btn) {
   const f = M?.sel; if (!f || !S.profile) return;
-  if (isFav(f.name)) { S.profile.favs = favorites().filter(x => x.name !== f.name); setSave("Removed from favorites"); }
+  const i = selFavIndex();
+  if (i >= 0) { S.profile.favs = favorites().filter((_, j) => j !== i); setSave("Removed this amount from favorites"); }
   else {
     const r = resolveSel(); if (!r) return;
+    const another = favorites().some(x => x.name === r.f.name);
     S.profile.favs = [{ ...amountFood(r.f), qty: +r.q.toFixed(3) }, ...favorites()].slice(0, FAV_MAX);
-    setSave(favorites().length >= FAV_MAX ? `Saved. You can keep up to ${FAV_MAX} favorites.` : "Saved to favorites with this amount");
+    setSave(favorites().length >= FAV_MAX ? `Saved. You can keep up to ${FAV_MAX} favorites.` : another ? "Saved this amount as another favorite" : "Saved to favorites with this amount");
   }
-  touch();
-  const fav = isFav(f.name);
-  btn.setAttribute("aria-pressed", fav);
-  btn.setAttribute("aria-label", fav ? `Remove ${f.name} from favorites` : `Save ${f.name} to favorites with this amount`);
+  touch(); syncFavBtn();
 }
 // What the day will add up to after this food, and anything waiting on the plate.
 function impactHTML() {
@@ -837,7 +851,7 @@ function impactHTML() {
     return `<div class="${goal && after > goal * 1.05 ? "over" : ""}"><span>${label}</span><b>${fmt(after)}<small> / ${fmt(goal)}${u}</small></b><span class="impbar"><i style="width:${was}%;background:var(${color});opacity:.4"></i><i style="width:${now - was}%;background:var(${color})"></i></span></div>`;
   }).join("")}</div>`;
 }
-function updateImpact() { const el = $("#impact"); if (el) el.innerHTML = impactHTML(); }
+function updateImpact() { const el = $("#impact"); if (el) el.innerHTML = impactHTML(); syncFavBtn(); }
 
 /* The plate collects several foods so they log together. It stays with its day and meal if the sheet closes. */
 let keptPlate = null;
@@ -1072,17 +1086,17 @@ function recipeResults(r) {
 }
 function recipeBody() {
   const r = M.recipe || (M.recipe = { name: "", servings: 4, q: "", items: [] }), t = recipeTotals(r), s = Math.max(.1, num(r.servings, 1));
-  return `<div class="form recipehead"><label>Recipe name<input id="rname" maxlength="70" value="${esc(r.name)}" placeholder="Turkey chili"></label><label>Servings made<input id="rserv" type="number" inputmode="decimal" min="0.5" step="any" value="${esc(r.servings)}"></label><label class="full">Cooked weight (g), optional<input id="rcooked" type="number" inputmode="decimal" min="1" step="any" value="${esc(r.cooked || "")}" placeholder="Weigh the finished dish to log it by grams"></label></div>
+  return `<div class="form recipehead"><label>Recipe name<input id="rname" maxlength="70" value="${esc(r.name)}" placeholder="Turkey chili"></label><label>Servings made<input id="rserv" type="number" inputmode="decimal" min="0.5" step="any" value="${esc(r.servings)}"></label><label class="full">Cooked weight (g), optional<input id="rcooked" type="number" inputmode="decimal" min="1" step="any" value="${esc(r.cooked || "")}" placeholder="Weigh the finished dish to log it by grams"></label><label class="full">Directions, optional<textarea id="rsteps" rows="3" maxlength="${STEPS_MAX}" placeholder="Steps to make it">${esc(r.steps || "")}</textarea></label></div>
   ${recipeImportHTML()}
   <input id="rq" type="search" placeholder="Add an ingredient" aria-label="Add an ingredient" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" value="${esc(r.q)}">
   <div id="rRes">${recipeResults(r)}</div>
-  ${r.items.length ? `<div class="stack" style="gap:6px">${r.items.map((it, i) => `<div class="chooser" style="grid-template-columns:76px minmax(0,1fr) auto"><input aria-label="Amount of ${esc(it.food.name)}" data-ring="${i}" type="number" inputmode="decimal" min="0.05" step="any" value="${it.qty}"><span><b>${esc(it.food.name)}</b><br><small class="muted">${it.food.db ? "× 100 g" : esc(it.food.serv)}</small></span><button type="button" class="iconbtn quiet" data-pro="ringdel" data-i="${i}" aria-label="Remove ${esc(it.food.name)}">${ICONS.close}</button></div>`).join("")}</div><p class="mono muted" id="rTotal" style="margin:0">${recipeTotalText(r)}</p><p class="err" id="rErr" hidden></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-pro="rsave" data-add="1">Save and add 1 serving</button><button type="button" class="btn" data-pro="rsave">Save recipe</button></div>` : `<p class="muted" style="margin:0">Search above to add your first ingredient.</p>`}`;
+  ${r.items.length ? `<div class="stack" style="gap:6px">${r.items.map((it, i) => `<div class="chooser" style="grid-template-columns:76px minmax(0,1fr) auto"><input aria-label="Amount of ${esc(it.food.name)}" data-ring="${i}" type="text" inputmode="decimal" min="0.05" step="any" value="${it.qty}"><span><b>${esc(it.food.name)}</b><br><small class="muted">${it.food.db ? "× 100 g" : esc(it.food.serv)}</small></span><button type="button" class="iconbtn quiet" data-pro="ringdel" data-i="${i}" aria-label="Remove ${esc(it.food.name)}">${ICONS.close}</button></div>`).join("")}</div><p class="mono muted" id="rTotal" style="margin:0">${recipeTotalText(r)}</p><p class="err" id="rErr" hidden></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-pro="rsave" data-add="1">Save and add 1 serving</button><button type="button" class="btn" data-pro="rsave">Save recipe</button></div>` : `<p class="muted" style="margin:0">Search above to add your first ingredient.</p>`}`;
 }
 function saveRecipe(addIt) {
   const r = M.recipe, name = String(r.name).trim(), s = num(r.servings), err = $("#rErr");
   if (!name || !(s > 0)) { if (err) { err.textContent = "Add a recipe name and a serving count."; err.hidden = false; } return; }
   const t = recipeTotals(r), n = {}; for (const k in t.n) n[k] = +(t.n[k] / s).toFixed(2);
-  const cooked = num(r.cooked), food = { name: name.slice(0, 80), serv: cooked > 0 ? `1 serving (${+(cooked / s).toFixed(cooked / s >= 10 ? 0 : 1)} g)` : "1 serving", kcal: Math.round(t.kcal / s), p: +(t.p / s).toFixed(1), c: +(t.c / s).toFixed(1), f: +(t.f / s).toFixed(1), recipe: true, ...(Object.keys(n).length ? { n } : {}), servings: s, items: r.items.filter(i => i.qty > 0).slice(0, 80).map(i => ({ food: slimFood(i.food), qty: +num(i.qty).toFixed(3) })) };
+  const cooked = num(r.cooked), food = { name: name.slice(0, 80), serv: cooked > 0 ? `1 serving (${+(cooked / s).toFixed(cooked / s >= 10 ? 0 : 1)} g)` : "1 serving", kcal: Math.round(t.kcal / s), p: +(t.p / s).toFixed(1), c: +(t.c / s).toFixed(1), f: +(t.f / s).toFixed(1), recipe: true, ...(Object.keys(n).length ? { n } : {}), ...(String(r.steps || "").trim() ? { steps: String(r.steps).trim().slice(0, STEPS_MAX) } : {}), servings: s, items: r.items.filter(i => i.qty > 0).slice(0, 80).map(i => ({ food: slimFood(i.food), qty: +num(i.qty).toFixed(3) })) };
   S.custom = [food, ...S.custom.filter(c => c.barcode || c.name !== food.name)].slice(0, 300); touch();
   if (addIt) addEntry(food, 1);
   $("#dlg").close(); render();
@@ -1101,13 +1115,22 @@ function goalState(v, g) {
   const ref = g.tgt || g.hi || g.lo || 0;
   return { ref, pct: ref ? v / ref * 100 : 0, over: g.hi != null && v > g.hi, low: g.lo != null && v < g.lo, limit: !g.tgt && g.hi != null };
 }
-function microRows(values, onlyKeys) {
+// With foods given (the Log card), a nutrient with intake opens to show which of the day's foods supplied it.
+let microSrc = null;
+function microRows(values, onlyKeys, foods) {
   let grp = "";
   return MICROS.filter(m => !onlyKeys || onlyKeys.includes(m.k)).map(m => {
     const v = values[m.k], has = v != null, g = goalState(has ? v : 0, nutrientGoal(m.k));
     const head = !onlyKeys && m.grp !== grp ? `<h3 class="microgrp">${esc(grp = m.grp)}</h3>` : "";
-    return `${head}<div class="microrow"><span>${m.label}</span><b>${has ? microAmount(v, m) : "–"}</b><em>${has && g.ref ? Math.round(g.pct) + "%" : ""}</em>${g.ref ? `<div class="bar"><i style="width:${clamp(g.pct, 0, 100)}%;background:var(${g.over ? "--bad" : g.limit ? "--fat" : "--carbs"})"></i></div>` : ""}</div>`;
+    const inner = `<span>${m.label}</span><b>${has ? microAmount(v, m) : "–"}</b><em>${has && g.ref ? Math.round(g.pct) + "%" : ""}</em>${g.ref ? `<div class="bar"><i style="width:${clamp(g.pct, 0, 100)}%;background:var(${g.over ? "--bad" : g.limit ? "--fat" : "--carbs"})"></i></div>` : ""}`;
+    if (!foods || !(v > 0)) return `${head}<div class="microrow">${inner}</div>`;
+    const open = microSrc === m.k;
+    return `${head}<button type="button" class="microrow microbtn" data-pro="microsrc" data-k="${m.k}" aria-expanded="${open}">${inner}</button>${open ? microSources(foods, m, v) : ""}`;
   }).join("");
+}
+function microSources(foods, m, total) {
+  const rows = foods.filter(e => num(e.n?.[m.k]) > 0).map(e => ({ name: e.name, v: num(e.n[m.k]) })).sort((a, b) => b.v - a.v);
+  return `<div class="microsrc" role="list" aria-label="Foods that supplied ${esc(m.label)}">${rows.map(r => `<div role="listitem"><span>${esc(r.name)}</span><b>${microAmount(r.v, m)}</b><em>${Math.round(r.v / total * 100)}%</em></div>`).join("")}</div>`;
 }
 function setMicroPanel(selector, n, factor = 1) {
   const host = $(selector); if (!host) return;
@@ -1141,7 +1164,7 @@ function microsCard(x) {
   for (const e of foods) for (const k in e.n || {}) totals[k] = (totals[k] || 0) + num(e.n[k]);
   const keys = microsExpanded ? null : ["fiber", "sugar", "satfat", "sodium"];
   const note = !foods.length ? "Log food to see micronutrients." : !withData ? "None of today's foods include micronutrient data. USDA foods, scanned products, and labels usually do." : withData < foods.length ? `Based on ${withData} of ${foods.length} foods, so true totals may be higher.` : `Based on all ${foods.length} foods.`;
-  return `<section class="card microcard"><div class="mealtitle"><h2>Micronutrients</h2><button class="link" data-pro="ngoals">Goals</button><button class="link" data-pro="microtoggle" aria-expanded="${microsExpanded}">${microsExpanded ? "Show less" : "Show all"}</button></div><div class="microlist">${microRows(totals, keys)}</div><p class="micronote">${esc(note)}</p></section>`;
+  return `<section class="card microcard"><div class="mealtitle"><h2>Micronutrients</h2><button class="link" data-pro="ngoals">Goals</button><button class="link" data-pro="microtoggle" aria-expanded="${microsExpanded}">${microsExpanded ? "Show less" : "Show all"}</button></div><div class="microlist">${microRows(totals, keys, foods)}</div><p class="micronote">${esc(note)}</p></section>`;
 }
 
 /* Share a saved food or recipe as a link. Its details travel in the part of the link after #, which browsers
@@ -1362,7 +1385,7 @@ function openEdit(id) {
   <label class="half">Date<input id="edate" name="date" type="date" required max="${lastDay()}" value="${esc(cursor)}"></label>
   <label class="${mealsOff() ? "half" : "full"}">Time<input id="etime" name="time" type="time" value="${esc(e.t || "")}"></label>
   <label class="half">Serving<input id="cserv" name="serv" required maxlength="50" value="${esc(e.serv)}"></label>
-  <label class="half">Servings eaten<input id="eqty" name="qty" type="number" min="0.01" step="any" inputmode="decimal" required value="${q}"></label>
+  <label class="half">Servings eaten<input id="eqty" name="qty" type="text" inputmode="decimal" autocomplete="off" required value="${q}"></label>${fracButtons("eqty")}
   <label class="half">Calories per serving<input id="ck" name="kcal" type="number" min="0" step="any" inputmode="decimal" required value="${shown.kcal}"></label>
   <label class="half">Protein (g)<input id="cp" name="p" type="number" min="0" step="any" inputmode="decimal" required value="${shown.p}"></label>
   <label class="half">Carbs (g)<input id="cc" name="c" type="number" min="0" step="any" inputmode="decimal" required value="${shown.c}"></label>
@@ -1577,6 +1600,7 @@ document.addEventListener("click", ev => {
   if (a === "goday" && b.dataset.d <= lastDay()) { cursor = b.dataset.d; render(); }
   if (a === "gotoday") { cursor = today(); render(); }
   if (a === "microtoggle") { microsExpanded = !microsExpanded; render(); }
+  if (a === "microsrc") { microSrc = microSrc === b.dataset.k ? null : b.dataset.k; render(); $(`[data-pro=microsrc][data-k="${b.dataset.k}"]`)?.focus({ preventScroll: true }); }
   if (a === "goals") openGoals();
   if (a === "goalmaintain") { const p = S.profile, was = p.goal; p.goal = 0; noteGoalChange(was, 0, false); p.plan = targets(); touch(); render(); setSave("Switched to dynamic maintenance"); }
   if (a === "goalstay") { S.profile.goalPromptOff = S.profile.goalKg; touch(); render(); }
@@ -1593,6 +1617,7 @@ document.addEventListener("click", ev => {
   if (a === "platetoggle" && M) { M.plateOpen = !M.plateOpen; refreshPlate(); }
   if (a === "platelog") logPlate();
   if (a === "favtoggle") toggleFavorite(b);
+  if (a === "frac") setFraction(b);
   if (a === "ngoals") openNutrientGoals();
   if (a === "sharefood") shareFood();
   if (a === "sharedsave" && sharedFood) { const f = sharedFood; S.custom = [f, ...S.custom.filter(c => c.name !== f.name)].slice(0, 300); sharedFood = null; touch(); $("#dlg").close(); render(); setSave(`Saved ${f.name} to My foods`); }
@@ -1642,6 +1667,7 @@ document.addEventListener("input", ev => {
   }
   if (!M?.recipe) return;
   if (t.id === "rname") M.recipe.name = t.value;
+  if (t.id === "rsteps") M.recipe.steps = t.value.slice(0, STEPS_MAX);
   if (t.id === "rcooked") { M.recipe.cooked = Math.max(0, num(t.value)); const el = $("#rTotal"); if (el) el.textContent = recipeTotalText(M.recipe); }
   if (t.id === "rserv" || t.dataset.ring != null) {
     if (t.id === "rserv") M.recipe.servings = t.value; else M.recipe.items[+t.dataset.ring].qty = Math.max(0, num(t.value));
@@ -1658,7 +1684,7 @@ document.addEventListener("keydown", ev => {
 });
 document.addEventListener("change", ev => {
   const t = ev.target;
-  if (t.id === "qtyUnit") { changeQtyUnit(t); updateQty(); }
+  if (t.id === "qtyUnit") { changeQtyUnit(t); updateQty(); const fr = $("#dock .fracs"); if (fr) fr.hidden = t.value !== "serv"; }
   if (t.id === "servUnit") { changeServingUnit(t); refreshFormMicros(); updateEatInfo(); }
   if (t.id === "sbasis") { syncEat(); refreshFormMicros(); }
   if (t.id === "logStyle") { const v = t.value; S.profile.hideMeals = v !== "meals"; if (v === "hours") S.profile.timeline = true; else delete S.profile.timeline; touch(); }
@@ -2044,9 +2070,14 @@ function splitFoodText(text, recipe) {
   // A recipe's first line is usually its title.
   if (recipe && lines.length >= 3 && titleFromText(lines[0])) lines.shift();
   const pieces = [];
+  let inSteps = false;
   for (const line of lines) {
     if (recipe) {
-      const words = line.split(/\s+/).length, lower = line.toLowerCase();
+      const words = line.split(/\s+/).length, lower = line.toLowerCase(), head = lower.replace(/[:.]$/, "").trim();
+      // Lines under a Directions heading are steps, not ingredients, until another list starts.
+      if (/^(directions|instructions|method|preparation|steps|how to make( it)?|notes?|nutrition( facts| information)?)$/.test(head)) { inSteps = true; continue; }
+      if (/^ingredients$/.test(head)) { inSteps = false; continue; }
+      if (inSteps) continue;
       if (/:$/.test(line) || /^(ingredients|directions|instructions|method|preparation|steps?|notes?)\b/.test(lower) || /\b(serves|servings|yield|makes)\b/.test(lower)) continue;
       if (words > 12 || (!takeQuantity(normalizeFractions(lower)) && words > 5)) continue;
       if (/\bto taste\b/.test(lower)) continue;
@@ -2155,10 +2186,25 @@ function recipeImportHTML() {
   return `<details class="micropanel rimport" id="rimport" ${P.open ? "open" : ""}><summary>Import ingredients <span>paste or photo</span></summary><div class="stack" style="gap:10px;padding-bottom:12px"><p class="muted" style="margin:0;font-size:13px">Paste an ingredient list from a recipe site, or photograph a cookbook page. One ingredient per line works best.</p><textarea id="ptext" rows="4" placeholder="2 cups cooked rice&#10;1 lb ground turkey&#10;1 (15 oz) can black beans, drained" aria-label="Ingredient list" autocapitalize="none" spellcheck="false">${esc(P.text)}</textarea><div><label class="btn small filebtn" for="recipePhoto">Read a recipe photo</label><input id="recipePhoto" type="file" accept="image/*" hidden></div>${P.msg ? `<p class="muted" role="status" id="pstatus" style="margin:0">${esc(P.msg)}</p>` : `<p role="status" id="pstatus" hidden></p>`}<div id="plist" class="stack" style="gap:10px">${parsedListHTML()}</div></div></details>`;
 }
 let parseTimer = null;
+const STEPS_MAX = 4000;
+// The directions from pasted or photographed recipe text: the lines under a Directions, Instructions, Method, or Steps
+// heading, up to the next heading such as Notes or Nutrition.
+function directionsFromText(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n"), out = [];
+  let on = false;
+  for (const raw of lines) {
+    const line = raw.trim(), head = line.toLowerCase().replace(/[:.]$/, "");
+    if (/^(directions|instructions|method|preparation|steps|how to make( it)?)$/.test(head)) { on = true; continue; }
+    if (on && /^(notes?|nutrition( facts| information)?|ingredients|equipment|tips?)$/.test(head)) break;
+    if (on && line) out.push(line);
+  }
+  return out.join("\n").slice(0, STEPS_MAX);
+}
 function addParsed() {
   const P = M.parse, items = P.items.filter(it => it.alts.length && it.amt > 0);
   if (!items.length) return;
   if (P.target === "recipe") {
+    if (!String(M.recipe.steps || "").trim()) { const steps = directionsFromText(P.text); if (steps) M.recipe.steps = steps; }
     for (const it of items) { const f = it.alts[it.ai]; M.recipe.items.push({ food: f, qty: f.db ? +(it.amt / 100).toFixed(3) : it.amt }); }
     M.parse = M.parses.recipe = { target: "recipe", text: "", items: [], msg: "", open: false }; renderDlg(); return;
   }
@@ -2226,9 +2272,19 @@ function servAmountInfo(f, q) {
 }
 function servChooserHTML(f) {
   const keep = !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f);
-  return `<div class="dbamount"><label>Amount<input id="qty" type="number" inputmode="decimal" min="0.01" step="any" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${savedFood(f.name) ? `<div><button type="button" class="link" data-pro="sharefood">Share this ${savedFood(f.name).recipe ? "recipe" : "food"}</button></div>` : ""}<div id="microInfo"></div>`;
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${savedFood(f.name) ? `<div><button type="button" class="link" data-pro="sharefood">Share this ${savedFood(f.name).recipe ? "recipe" : "food"}</button></div>` : ""}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
 }
 // Servings of a regular food, or grams of a USDA food, from the amount and unit chosen.
+// Buttons that set the fraction part of an amount, since phone number pads have no slash key.
+function fracButtons(id) {
+  return `<div class="fracs full" role="group" aria-label="Fraction of a serving">${["¼", "⅓", "½", "⅔", "¾"].map(x => `<button type="button" class="fracbtn" data-pro="frac" data-for="${id}" data-f="${x}" aria-label="Plus ${{ "¼": "one quarter", "⅓": "one third", "½": "one half", "⅔": "two thirds", "¾": "three quarters" }[x]}">${x}</button>`).join("")}</div>`;
+}
+function setFraction(b) {
+  const el = document.getElementById(b.dataset.for); if (!el) return;
+  const whole = Math.floor(num(el.value) + 1e-9);
+  el.value = `${whole > 0 ? whole + " " : ""}${b.dataset.f}`;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
 function selServings() {
   const f = M.sel, a = num($("#qty")?.value), u = $("#qtyUnit")?.value || "serv";
   if (BY_NUTRIENT.some(b => b[0] === u)) return num(f[u]) > 0 ? a / num(f[u]) : 0;
