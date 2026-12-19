@@ -575,4 +575,4 @@ button.microrow span { text-decoration: underline dotted; text-underline-offset:
 .microsrc em { font-style: normal; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .steps { margin: 0 0 10px; white-space: pre-line; font-size: 14px; line-height: 1.45; }
 .qtyerr { color: var(--bad); font-size: 14px; margin: 8px 0 0; }
-input[aria-invalid="true"] { border-color: var(--bad); }
+input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var(--bad) !important; }
