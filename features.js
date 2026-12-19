@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "38";
+window.TARE_FEATURES_BUILD = "39";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -159,7 +159,7 @@ function restoreBackup(x) {
   setSave(wasDemo ? "Backup restored" : "Backup restored. Its days replaced the same days here, and everything else was kept.");
 }
 function clearSessionData() {
-  clearUndo(); clip = null; editing = null; servState = null; productCache.clear(); confirmPhoto = "";
+  clearUndo(); clip = null; editing = null; servState = null; keptPlate = null; sharedFood = null; noteOpen = ""; microSrc = null; heroTab = "day"; productCache.clear(); confirmPhoto = "";
   photoUrls.forEach(u => URL.revokeObjectURL(u)); photoUrls = [];
   if (!$("#dlg")?.open) M = null;
 }
@@ -979,13 +979,14 @@ function parseLabel(raw) {
     calcium: mg(/calcium[^\d\n]{0,6}([\d,.]+)\s*(mg|g)/i),
     iron: mg(/iron[^\d\n]{0,6}([\d,.]+)\s*(mg|g)/i)
   };
-  const vd = text.match(/vitamin\s*d[^\d\n]{0,6}([\d.]+)\s*(mcg|ug|µg)/i);
-  if (vd) n.vitd = Number(vd[1]);
+  const vd = text.match(/vitamin\s*d[^\d\n]{0,6}([\d.,]+)\s*(mcg|ug|µg)/i);
+  if (vd) { const v = fix(vd[1]); if (Number.isFinite(v)) n.vitd = v; }
   // Other languages: European labels list values per 100 g, name nutrients in their own language, and give salt, not sodium.
   const word = (k, after = "") => new RegExp(`^\\s*(?:[-–•]\\s*)?(?:(?:davon|dont|de los cuales|de las cuales|di cui|dos quais|das quais|waarvan|varav|w tym)\\s*:?\\s*)?(?:${LABEL_WORDS[k]})${after}[^\\d\\n]{0,24}${LABEL_NUM}\\s*g`, "im");
   const notSat = l => !new RegExp(LABEL_WORDS.sat, "i").test(l);
   const lineGrab = (re, ok = () => true) => { for (const l of lines) { if (!ok(l)) continue; const m = l.match(re); if (m) { const v = fix(m[1]); if (Number.isFinite(v)) return v; } } return null; };
   out.kcal ??= lineGrab(/(\d{1,4})\s*kcal/i);
+  if (out.kcal == null) { const kj = lineGrab(/(\d{1,5})\s*kJ\b/i); if (kj != null) out.kcal = Math.round(kj / 4.184); }
   out.f ??= lineGrab(word("fat"), notSat);
   out.c ??= lineGrab(word("carb"));
   out.p ??= lineGrab(word("protein"));
