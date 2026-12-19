@@ -629,6 +629,7 @@ html[data-theme="light"] .notice .btn { background: #734b00; border-color: #734b
 html[data-theme="light"] .btn.danger { background: rgba(198, 40, 40, .1); }
 html[data-theme="light"] .result mark { background: rgba(18, 22, 26, .12); }
 html[data-theme="light"] dialog::backdrop { background: rgba(18, 22, 26, .42); }
+@media (display-mode: standalone) { html[data-theme="light"] { --status: #1c2126; } }
 html[data-theme="light"][data-rail] nav button[aria-current="page"] { background: rgba(18, 22, 26, .08); }
 
 /* Hero view switcher (Today / Week / Balance) */

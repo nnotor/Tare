@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "36";
+window.TARE_FEATURES_BUILD = "37";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -931,7 +931,9 @@ function quickPlate(btn) {
   setTimeout(() => { if (btn.isConnected) { btn.innerHTML = ICONS.plus; btn.classList.remove("done"); } }, 900);
 }
 document.addEventListener("close", ev => {
-  if (ev.target.id !== "dlg" || !M?.plate?.length) return;
+  if (ev.target.id !== "dlg") return;
+  editing = null;
+  if (!M?.plate?.length) return;
   const n = M.plate.length;
   setSave(`${n} ${n === 1 ? "food is" : "foods are"} still on your plate for ${mealsOff() ? "this day" : M.meal}. Open Add to log ${n === 1 ? "it" : "them"}.`);
 }, true);
@@ -1032,7 +1034,11 @@ function parseServing(text) {
 const servIds = () => $("#sserv") ? { s: "#sserv", k: "#sk", p: "#sp", c: "#sc", f: "#sf" } : $("#cserv") ? { s: "#cserv", k: "#ck", p: "#cp", c: "#cc", f: "#cf" } : null;
 const servGrams = () => { const a = num($("#servAmt")?.value), u = $("#servUnit")?.value; return a > 0 && SERVING_UNITS[u] ? a * SERVING_UNITS[u] : 0; };
 const roundAmount = v => String(+Number(v).toFixed(2));
-function readServingBase() { const x = servState.ids; servState.base = { g: servState.curG || servGrams(), k: num($(x.k).value), p: num($(x.p).value), c: num($(x.c).value), f: num($(x.f).value) }; }
+function readServingBase() {
+  const x = servState.ids, n = {};
+  document.querySelectorAll("#customMicros input[name^='n-']").forEach(i => { if (i.value !== "") n[i.name] = num(i.value); });
+  servState.base = { g: servState.curG || servGrams(), k: num($(x.k).value), p: num($(x.p).value), c: num($(x.c).value), f: num($(x.f).value), n };
+}
 function initServing() {
   const ids = servIds();
   if (!ids) { servState = null; return; }
@@ -1047,6 +1053,7 @@ function initServing() {
   }
   const parsed = parseServing(text.value);
   $("#servAmt").value = parsed ? roundAmount(parsed.amt) : "";
+  $("#servAmt").placeholder = parsed ? "Amount" : (text.value || "Amount");
   $("#servUnit").value = parsed?.unit || "g";
   const startG = parsed ? parsed.amt * SERVING_UNITS[parsed.unit] : 0;
   servState = { ids, origG: startG, curG: startG, base: null };
@@ -1064,6 +1071,7 @@ function applyServingAmount() {
   const factor = g / servState.base.g, b = servState.base, filled = id => $(id).value !== "";
   if (filled(x.k)) $(x.k).value = Math.round(b.k * factor);
   for (const key of ["p", "c", "f"]) if (filled(x[key])) $(x[key]).value = +(b[key] * factor).toFixed(1);
+  if (b.n) document.querySelectorAll("#customMicros input[name^='n-']").forEach(i => { if (i.value !== "" && b.n[i.name] != null) i.value = +(b.n[i.name] * factor).toFixed(2); });
 }
 function changeServingUnit(el) {
   if (!servState) return;
@@ -1232,6 +1240,7 @@ function openSharedFromLink() {
   try { if (!/^[A-Za-z0-9_-]{4,60000}$/.test(code)) throw new Error("link"); const x = JSON.parse(fromB64(code)); sharedFood = x?.v === 1 ? cleanCustom([x.food])[0] : null; } catch (e) { sharedFood = null; }
   if (!sharedFood) { setSave("That shared link is not a Tare food or recipe."); return; }
   const f = sharedFood, have = savedFood(f.name), what = f.recipe ? "recipe" : "food";
+  M = null;
   $("#dlg").setAttribute("aria-label", `Shared ${what}`);
   $("#dlg").innerHTML = `<div class="dlgwrap"><div class="dlghead"><div class="mealhead"><div class="titlebox"><h2>Shared ${what}</h2></div></div>${closeButton()}</div><div class="dlgbody stack"><p style="margin:0"><b>${esc(f.name)}</b><br><span class="muted">${esc(f.serv)} · ${fmt(f.kcal)} kcal · ${Math.round(f.p)}P ${Math.round(f.c)}C ${Math.round(f.f)}F</span></p>${f.items?.length ? `<div class="stack" style="gap:2px"><b style="font-size:13px">${f.items.length} ingredients</b>${f.items.map(i => `<span class="muted" style="font-size:13px">${esc(+i.qty.toFixed(2))} × ${esc(i.food.serv)} ${esc(i.food.name)}</span>`).join("")}</div>` : ""}<p class="muted" style="margin:0;font-size:13px">${have ? `You already have a ${what} with this name. Saving replaces it.` : `Save it to My foods to log it like your own.`}${S.demo ? " You are viewing example data, so set up your plan first to keep it." : ""}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-pro="sharedsave">Save to My foods</button><button class="btn" data-act="close">Not now</button></div></div></div>`;
   if (!$("#dlg").open) $("#dlg").showModal();
@@ -1254,6 +1263,7 @@ function cleanNutrientGoals(x) {
 }
 function openNutrientGoals() {
   const own = S.profile.ngoals || {}, pins = pinned(), sex = S.profile.sex === "f" ? 1 : 0;
+  M = null;
   let grp = "";
   const rows = MICROS.map(m => {
     const def = m.limit ? { hi: m.limit[sex] } : m.goal ? { tgt: m.goal[sex] } : {}, g = own[m.k] || def, v = b => g[b] != null ? +g[b] : "";
@@ -1762,7 +1772,7 @@ document.addEventListener("change", ev => {
   if (t.id === "themeMode") { if (t.value === "dark") delete S.profile.theme; else S.profile.theme = t.value; touch(); applyTheme(); }
   if (t.id === "netCarbs") { if (t.checked) S.profile.netCarbs = true; else delete S.profile.netCarbs; touch(); }
   if (t.id === "showWater") { if (t.checked) delete S.profile.hideWater; else S.profile.hideWater = true; const row = $("#waterGoalRow"); if (row) row.hidden = !t.checked; touch(); }
-  if (t.id === "waterGoal") { const v = num(t.value), ml = Math.round(unit() === "kg" ? v : v * 29.5735); if (ml >= 500 && ml <= 10000) { S.profile.waterGoal = ml; touch(); } }
+  if (t.id === "waterGoal") { const metric = unit() === "kg", v = num(t.value), ml = Math.round(clamp(metric ? v : v * 29.5735, 500, 10000)); if (v > 0) { S.profile.waterGoal = ml; touch(); } t.value = metric ? waterGoalMl() : Math.round(waterGoalMl() / 29.5735); }
   if (t.id === "coachSwitch") syncCoachFields();
   if (t.id === "goal") { syncRateRow(); if (!$("#rateRow").hidden && !$("#rateAmt").value) $("#rateAmt").focus(); }
   if (t.id === "useTargets") { const row = $("#trackTargetRow"); row.hidden = !t.checked; row.querySelectorAll("input").forEach(i => { i.disabled = !t.checked; }); const roll = $("#trackRollRow"); if (roll) roll.hidden = !t.checked; }
@@ -2497,6 +2507,7 @@ function mealToRecipe(meal) {
 /* Paste copied food, meal, or day to multiple dates at once */
 function openPasteDates(defaultMeal) {
   if (!clip?.items?.length) return;
+  M = null;
   const start = cursor >= today() ? cursor : today(), dates = Array.from({ length: 14 }, (_, i) => add(start, i)).filter(d => d <= lastDay());
   const meal = defaultMeal || clip.items[0]?.meal || mealForNow(), what = clip.type === "day" ? `day (${clip.items.length} foods)` : clip.items.length === 1 ? clip.items[0].name : `${clip.items.length} foods`;
   $("#dlg").setAttribute("aria-label", "Paste to dates");
@@ -2524,8 +2535,9 @@ function applyPasteDates(form) {
   for (const d of dates) {
     const x = day(d);
     for (const e of clip.items) {
-      if (clip.type === "day") x.foods.push({ ...e, id: uid() });
-      else { const { t, ...rest } = e; x.foods.push({ ...rest, id: uid(), ...(d === today() ? { t: clockNow() } : {}), ...(MEALS.includes(meal) ? { meal } : {}) }); }
+      const nCopy = e.n ? { n: { ...e.n } } : {};
+      if (clip.type === "day") x.foods.push({ ...e, ...nCopy, id: uid() });
+      else { const { t, ...rest } = e; x.foods.push({ ...rest, ...nCopy, id: uid(), ...(d === today() ? { t: clockNow() } : {}), ...(MEALS.includes(meal) ? { meal } : {}) }); }
     }
   }
   touchAll();
@@ -2547,6 +2559,7 @@ function checkinReady() {
 }
 function openCheckin() {
   if (!S.profile?.plan) return;
+  M = null;
   const old = S.profile.plan, next = targets(), e = estimate(), w = e.rate * 7;
   const conf = e.conf >= .7 ? "High confidence" : e.conf >= .3 ? "Building confidence" : "Starting estimate";
   const row = (label, a, b, u) => `<div class="ckrow"><span>${label}</span><span class="muted mono">${fmt(a)}${u}</span><b class="mono">${fmt(b)}${u}</b><em class="mono">${b === a ? "–" : signed(b - a, 0)}</em></div>`;
@@ -2577,7 +2590,7 @@ function customMicroFields() {
   const pre = M?.prefill?.n || {}, count = CUSTOM_MICROS.filter(k => pre[k] != null).length;
   const fields = CUSTOM_MICROS.map(k => {
     const m = MICRO_BY_KEY[k], v = pre[k] != null ? +Number(pre[k]).toFixed(2) : "";
-    return `<label class="half">${esc(m.label)} (${esc(m.u)})<input name="n-${k}" type="number" min="0" max="100000" step="any" inputmode="decimal" value="${v}"></label>`;
+    return `<label class="half">${esc(m.label)} (${esc(m.u)})<input name="n-${k}" data-serv-macro="1" type="number" min="0" max="100000" step="any" inputmode="decimal" value="${v}"></label>`;
   }).join("");
   return `<details class="micropanel full" id="customMicros"><summary>Micronutrients <span>${count ? `${count} filled` : "optional"}</span></summary><div class="form" style="padding-bottom:12px">${fields}</div></details>`;
 }
