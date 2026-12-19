@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "37";
+window.TARE_FEATURES_BUILD = "38";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -130,12 +130,12 @@ function cleanCustom(list) {
   return list.filter(f => f && typeof f === "object" && String(f.name || "").trim()).slice(0, 300).map(f => {
     const n = cleanN(f.n), barcode = String(f.barcode || "").replace(/\D/g, "").slice(0, 14);
     const items = f.recipe === true && Array.isArray(f.items) ? f.items.filter(i => i && i.food && String(i.food.name || "").trim() && num(i.qty) > 0).slice(0, 80).map(i => ({ food: cleanIngredient(i.food), qty: safeNumber(i.qty, .001, 1000, 1) })) : [];
-    return { name: String(f.name).trim().slice(0, 100), serv: String(f.serv || "1 serving").slice(0, 50), kcal: safeNumber(f.kcal, 0, 10000), p: safeNumber(f.p, 0, 1000), c: safeNumber(f.c, 0, 2000), f: safeNumber(f.f, 0, 1000), ...(barcode ? { barcode } : {}), ...(f.recipe === true ? { recipe: true } : {}), ...(n ? { n } : {}), ...(items.length ? { items, servings: safeNumber(f.servings, .1, 1000, 1) } : {}), ...(f.recipe === true && typeof f.steps === "string" && f.steps.trim() ? { steps: f.steps.trim().slice(0, STEPS_MAX) } : {}) };
+    return { name: String(f.name).trim().slice(0, 100), serv: String(f.serv || "1 serving").slice(0, 50), kcal: safeNumber(f.kcal, 0, 20000), p: safeNumber(f.p, 0, 1000), c: safeNumber(f.c, 0, 2000), f: safeNumber(f.f, 0, 1000), ...(barcode ? { barcode } : {}), ...(f.recipe === true ? { recipe: true } : {}), ...(n ? { n } : {}), ...(items.length ? { items, servings: safeNumber(f.servings, .1, 1000, 1) } : {}), ...(f.recipe === true && typeof f.steps === "string" && f.steps.trim() ? { steps: f.steps.trim().slice(0, STEPS_MAX) } : {}) };
   });
 }
 function cleanIngredient(f) {
   const n = cleanN(f.n);
-  return { name: String(f.name).trim().slice(0, 100), serv: String(f.serv || "1 serving").slice(0, 50), kcal: safeNumber(f.kcal, 0, 10000), p: safeNumber(f.p, 0, 1000), c: safeNumber(f.c, 0, 2000), f: safeNumber(f.f, 0, 1000), ...(n ? { n } : {}), ...(f.db === true ? { db: true } : {}) };
+  return { name: String(f.name).trim().slice(0, 100), serv: String(f.serv || "1 serving").slice(0, 50), kcal: safeNumber(f.kcal, 0, 20000), p: safeNumber(f.p, 0, 1000), c: safeNumber(f.c, 0, 2000), f: safeNumber(f.f, 0, 1000), ...(n ? { n } : {}), ...(f.db === true ? { db: true } : {}) };
 }
 function cleanEntry(e) {
   const n = cleanN(e && e.n);
@@ -434,7 +434,7 @@ function bodyChartCards() {
 function drawBodyCharts(dates, W, H, x) {
   const h = 170;
   if ($("#c3")) {
-    const st = dates.map(d => num(peek(d).steps)), mx = Math.max(1000, ...st) * 1.1, y = scale(0, mx, h - 28, 10), bw = Math.max(1.5, (x(1) - x(0)) * .62 || 8);
+    const st = dates.map(d => num(peek(d).steps)), mx = Math.max(1000, ...st) * 1.1, y = scale(0, mx, h - 28, 10), bw = dates.length > 1 ? Math.min(28, Math.max(1.5, (x(1) - x(0)) * .62)) : 18;
     const bars = st.map((v, i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(h - 28 - y(v)).toFixed(1)}" rx="2" fill="var(--carbs)" opacity=".75"/>` : "").join("");
     $("#c3").innerHTML = `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" role="img" aria-label="Daily steps">${frame(W, h, dates, ticks(0, mx), x, y, v => v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : fmt(v))}${bars}<line class="guide" y1="8" y2="${h - 26}" stroke="var(--muted)" opacity="0"/></svg>`;
     wire("#c3", "#r3", dates, x, i => `${short(dates[i])}: ${st[i] ? `${fmt(st[i])} steps` : "steps not logged"}`);
@@ -472,7 +472,9 @@ function goalEta() {
   if (Math.abs(gap) < .25) return "You are at your goal weight.";
   const perWeek = e.conf >= .3 ? e.rate * 7 : p.goal / 100 * now;
   if (!perWeek || Math.sign(perWeek) !== Math.sign(gap)) return `${toUser(Math.abs(gap)).toFixed(1)} ${unit()} to go. Your current trend is not moving toward this goal.`;
-  const weeks = gap / perWeek, date = add(today(), Math.round(weeks * 7));
+  const weeks = gap / perWeek;
+  if (!Number.isFinite(weeks) || weeks > 520) return `${toUser(Math.abs(gap)).toFixed(1)} ${unit()} to go. Your current trend is nearly flat.`;
+  const date = add(today(), Math.round(weeks * 7));
   return `${toUser(Math.abs(gap)).toFixed(1)} ${unit()} to go. Estimated arrival: ${parse(date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}.`;
 }
 function rolloverFields(p) {
