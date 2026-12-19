@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "34";
+window.TARE_FEATURES_BUILD = "35";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -116,6 +116,9 @@ function cleanProfile(raw) {
   if (Array.isArray(x.cards)) { const cards = [...new Set(x.cards.filter(k => LOG_CARDS.some(c => c[0] === k)))]; if (cards.length) out.cards = cards; }
   const ngoals = cleanNutrientGoals(x.ngoals); if (ngoals) out.ngoals = ngoals;
   if (Array.isArray(x.pins)) { const pins = [...new Set(x.pins.filter(k => MICRO_BY_KEY[k]))].slice(0, PIN_MAX); if (pins.length) out.pins = pins; }
+  if (x.showConsumed === true) out.showConsumed = true;
+  if (x.checkInDay !== "" && x.checkInDay != null && Number.isInteger(Number(x.checkInDay)) && Number(x.checkInDay) >= 0 && Number(x.checkInDay) <= 6) out.checkInDay = Number(x.checkInDay);
+  if (x.theme === "light" || x.theme === "auto") out.theme = x.theme;
   if (Array.isArray(x.planHistory)) out.planHistory = x.planHistory.filter(h => h && (h.from === "0000-00-00" || isDateKey(h.from))).slice(-400).map(h => { const { kcal, p, c, f } = cleanPlan(h); return { from: h.from, kcal, p, c, f, week: safeWeek(h.week) || null }; });
   return out;
 }
@@ -488,6 +491,7 @@ function planExtras() {
   return `<form class="card form" data-form="coach"><h2 class="full">Macro program</h2>
   <label>Coaching mode<select id="pmode" name="mode">${opt("coached", "Coached", mode)}${opt("collab", "Collaborative", mode)}${opt("manual", "Manual", mode)}</select></label>
   <label>Diet style<select id="pdiet" name="diet">${opt("balanced", "Balanced", p.diet || "balanced")}${opt("lowcarb", "Low-carb", p.diet)}${opt("keto", "Keto", p.diet)}${opt("carb", "Carb-focused", p.diet)}</select></label>
+  <label class="full">Weekly check-in day<select id="pcheckin" name="checkInDay">${opt("", "Every 7 days", p.checkInDay ?? "")}${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => opt(String(i), d, p.checkInDay ?? "")).join("")}</select></label>
   <label class="full">${p.goal === 0 ? `Weight to maintain (${unit()})` : `Goal weight (${unit()}, optional)`}<input id="pgoal" name="goalWeight" type="number" inputmode="decimal" step="any" min="20" max="1000" value="${p.goalKg ? toUser(p.goalKg).toFixed(1) : ""}"></label>
   ${eta ? `<p class="muted full" style="margin:0">${esc(eta)}</p>` : ""}
   ${p.goal === 0 ? `<p class="muted full" style="margin:0;font-size:13px">Dynamic maintenance keeps your intake at your expenditure while your trend stays within ${toUser(MAINT_BAND_KG).toFixed(1)} ${unit()} of this weight. Outside that range, it adds a small deficit or surplus until you are back.</p>` : ""}
@@ -704,7 +708,7 @@ function searchFoodDb(q) {
 }
 function dbChooserHTML(f) {
   const usual = usualAmount(f);
-  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${usual ? Math.round(usual) : 100}"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div><div id="microInfo"></div>`;
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${usual ? Math.round(usual) : 100}"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${foodManageLinks(f)}<div id="microInfo"></div>`;
 }
 function dbGrams() {
   const amount = num($("#qty")?.value), unitName = $("#qtyUnit")?.value;
@@ -1003,7 +1007,7 @@ async function readLabel(file) {
     const text = await ocrText(file, pct => { const el = $("#dlg [role=status]"); if (el) el.textContent = `Reading the label: ${Math.round(pct * 100)}%`; }), parsed = parseLabel(text);
     if (!M) return;
     if (parsed.kcal == null && parsed.p == null && parsed.c == null && parsed.f == null) { M.label = { err: true, msg: "Tare could not find nutrition values. Retake it straight on with less glare." }; renderDlg(); return; }
-    M.prefill = parsed; M.label = null; M.tab = "custom"; renderDlg();
+    M.prefill = { ...parsed, fromLabel: true }; M.label = null; M.tab = "custom"; renderDlg();
   } catch (e) { if (M) { M.label = { err: true, msg: "The label reader could not run. Connect to the internet once, then try again." }; renderDlg(); } }
 }
 function shrinkImage(file, max) {
@@ -1098,9 +1102,10 @@ function fitAddTabs() {
 function fillLabelPrefill() {
   if (M?.tab !== "custom" || !M.prefill) return;
   const f = M.prefill, set = (id, v) => { const el = $(id); if (el && v != null) el.value = v; };
+  if (f.name != null) set("#cname", String(f.name).slice(0, 80));
   set("#cserv", String(f.serv).slice(0, 40)); set("#ck", f.kcal); set("#cp", f.p); set("#cc", f.c); set("#cf", f.f);
   const form = $("[data-form=custom]");
-  if (form && !$("#labelNote")) { const note = document.createElement("p"); note.id = "labelNote"; note.className = "warn full"; note.style.margin = "0"; note.textContent = "Read from your photo. Check every value against the label, then name the food."; form.prepend(note); }
+  if (f.fromLabel && form && !$("#labelNote")) { const note = document.createElement("p"); note.id = "labelNote"; note.className = "warn full"; note.style.margin = "0"; note.textContent = "Read from your photo. Check every value against the label, then name the food."; form.prepend(note); }
   $("#cname")?.focus();
 }
 
@@ -1121,7 +1126,7 @@ function recipeBody() {
   ${recipeImportHTML()}
   <input id="rq" type="search" placeholder="Add an ingredient" aria-label="Add an ingredient" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" value="${esc(r.q)}">
   <div id="rRes">${recipeResults(r)}</div>
-  ${r.items.length ? `<div class="stack" style="gap:6px">${r.items.map((it, i) => `<div class="chooser" style="grid-template-columns:76px minmax(0,1fr) auto"><input aria-label="Amount of ${esc(it.food.name)}" data-ring="${i}" type="text" inputmode="decimal" min="0.05" step="any" value="${it.qty}"><span><b>${esc(it.food.name)}</b><br><small class="muted">${it.food.db ? "× 100 g" : esc(it.food.serv)}</small></span><button type="button" class="iconbtn quiet" data-pro="ringdel" data-i="${i}" aria-label="Remove ${esc(it.food.name)}">${ICONS.close}</button></div>`).join("")}</div><p class="mono muted" id="rTotal" style="margin:0">${recipeTotalText(r)}</p><p class="err" id="rErr" hidden></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-pro="rsave" data-add="1">Save and add 1 serving</button><button type="button" class="btn" data-pro="rsave">Save recipe</button></div>` : `<p class="muted" style="margin:0">Search above to add your first ingredient.</p>`}`;
+  ${r.items.length ? `<div class="stack" style="gap:6px">${r.items.map((it, i) => `<div class="chooser" style="grid-template-columns:76px minmax(0,1fr) auto"><input aria-label="Amount of ${esc(it.food.name)}" data-ring="${i}" type="text" inputmode="decimal" min="0.05" step="any" value="${it.qty}"><span><b>${esc(it.food.name)}</b><br><small class="muted">${it.food.db ? "× 100 g" : esc(it.food.serv)}</small></span><button type="button" class="iconbtn quiet" data-pro="ringdel" data-i="${i}" aria-label="Remove ${esc(it.food.name)}">${ICONS.close}</button></div>`).join("")}</div><p class="mono muted" id="rTotal" style="margin:0">${recipeTotalText(r)}</p><p class="err" id="rErr" hidden></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-pro="rsave" data-add="1">${r.editingName ? "Save and add 1 serving" : "Save and add 1 serving"}</button><button type="button" class="btn" data-pro="rsave">${r.editingName ? "Save changes" : "Save recipe"}</button></div>` : `<p class="muted" style="margin:0">Search above to add your first ingredient.</p>`}`;
 }
 function saveRecipe(addIt) {
   const r = M.recipe, name = String(r.name).trim(), s = num(r.servings), err = $("#rErr");
@@ -1129,9 +1134,11 @@ function saveRecipe(addIt) {
   const t = recipeTotals(r), n = {}; for (const k in t.n) n[k] = +(t.n[k] / s).toFixed(2);
   if (Math.round(t.kcal / s) > ENTRY_KCAL_MAX) { if (err) { err.textContent = "That amount looks too large. Check the ingredients or servings and try again."; err.hidden = false; } return; }
   const cooked = num(r.cooked), food = { name: name.slice(0, 80), serv: cooked > 0 ? `1 serving (${+(cooked / s).toFixed(cooked / s >= 10 ? 0 : 1)} g)` : "1 serving", kcal: Math.round(t.kcal / s), p: +(t.p / s).toFixed(1), c: +(t.c / s).toFixed(1), f: +(t.f / s).toFixed(1), recipe: true, ...(Object.keys(n).length ? { n } : {}), ...(String(r.steps || "").trim() ? { steps: String(r.steps).trim().slice(0, STEPS_MAX) } : {}), servings: s, items: r.items.filter(i => i.qty > 0).slice(0, 80).map(i => ({ food: slimFood(i.food), qty: +num(i.qty).toFixed(3) })) };
-  S.custom = [food, ...S.custom.filter(c => c.barcode || c.name !== food.name)].slice(0, 300); touch();
+  const oldName = r.editingName;
+  S.custom = [food, ...S.custom.filter(c => (c.barcode || c.name !== food.name) && (!oldName || c.name !== oldName))].slice(0, 300); touch();
   if (addIt) addEntry(food, 1);
   $("#dlg").close(); render();
+  if (oldName && !addIt) setSave(`Saved ${food.name}`);
 }
 
 /* Micronutrient details */
@@ -1328,8 +1335,10 @@ function dayChip(d) {
   return `<button class="daychip" data-pro="goday" data-d="${d}" ${d === cursor ? 'aria-current="date"' : ""} ${future ? "disabled" : ""} aria-label="${esc(date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}"><span>${DAY_NAMES[date.getDay()].slice(0, 1)}</span><span class="daywrap"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="${r}" fill="none" stroke="var(--raised)" stroke-width="3"/>${pct ? `<circle cx="16" cy="16" r="${r}" fill="none" stroke="var(${over ? "--bad" : "--ink"})" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct * len).toFixed(1)} ${len.toFixed(1)}"/>` : ""}</svg><b>${date.getDate()}</b></span></button>`;
 }
 function macroColumn(name, value, goal, color) {
-  const pct = goal ? clamp(value / goal * 100, 0, 100) : 0;
-  return `<div class="macrocol"><span>${name}</span><b>${Math.round(value)}<small>${goal ? ` / ${goal} g` : " g"}</small></b>${goal ? `<div class="bar"><i style="width:${pct}%;background:var(${color})"></i></div>` : ""}</div>`;
+  const pct = goal ? clamp(value / goal * 100, 0, 100) : 0, consumed = !!S.profile?.showConsumed;
+  if (!goal || consumed) return `<div class="macrocol"><span>${name}</span><b>${Math.round(value)}<small>${goal ? ` / ${goal} g` : " g"}</small></b>${goal ? `<div class="bar"><i style="width:${pct}%;background:var(${color})"></i></div>` : ""}</div>`;
+  const rem = goal - value;
+  return `<div class="macrocol"><span>${name}</span><b>${Math.round(Math.abs(rem))}<small>${rem >= 0 ? " g left" : " g over"}</small></b><div class="bar"><i style="width:${pct}%;background:var(${color})"></i></div></div>`;
 }
 const mealsOff = () => S.profile?.hideMeals === true;
 const logStyle = () => !mealsOff() ? "meals" : S.profile?.timeline ? "hours" : "list";
@@ -1347,7 +1356,7 @@ function entryRow(e) {
 }
 function flatFoodCard(x) {
   const foods = x.foods, sum = k => foods.reduce((a, e) => a + e[k], 0), meal = mealForNow();
-  const paste = clip && clip.type !== "day" ? `<div class="mealtools"><button class="link" data-pro="pasteflat">Paste ${clip.items.length === 1 ? "food" : clip.items.length + " foods"}</button></div>` : "";
+  const paste = clip && clip.type !== "day" ? `<div class="mealtools"><button class="link" data-pro="pasteflat">Paste ${clip.items.length === 1 ? "food" : clip.items.length + " foods"}</button><button class="link" data-pro="pastedates">Paste to dates</button></div>` : "";
   return `<section class="card mealcard"><div class="mealtitle"><div><h2>Food</h2><p>${foods.length ? `${fmt(sum("kcal"))} kcal · ${Math.round(sum("p"))}P ${Math.round(sum("c"))}C ${Math.round(sum("f"))}F` : "Nothing logged"}</p></div><div class="mealactions"><button class="iconbtn soft" data-act="add" data-meal="${meal}" data-tab="scan" aria-label="Scan food">${ICONS.scan}</button><button class="iconbtn add" data-act="add" data-meal="${meal}" aria-label="Add food">${ICONS.plus}</button></div></div>${S.profile?.timeline ? hourGroups(foods, meal) : byTime(foods).map(entryRow).join("")}${paste}</section>`;
 }
 function weighCard(x, hasWeight) {
@@ -1375,19 +1384,20 @@ function dayNoteCard(x) {
 }
 let noteOpen = "";
 function logLayoutCard() {
-  return `<section class="card stack"><h2>Log layout</h2><label>Food log<select id="logStyle">${opt("meals", "By meal", logStyle())}${opt("list", "One list", logStyle())}${opt("hours", "Timeline by hour", logStyle())}</select></label><p class="muted" style="margin:0;font-size:13px">One list and the timeline hide Breakfast, Lunch, Dinner, and Snacks. The timeline groups foods by the hour you ate them. Switch back anytime and your foods are still sorted by meal.</p><label style="display:flex;align-items:center;gap:10px"><input id="showFasting" type="checkbox" ${fastingOn() ? "checked" : ""}>Show the fasting timer on Log</label>${cardOrderHTML()}</section>`;
+  const theme = S.profile?.theme || "dark";
+  return `<section class="card stack"><h2>Log layout</h2><label>Food log<select id="logStyle">${opt("meals", "By meal", logStyle())}${opt("list", "One list", logStyle())}${opt("hours", "Timeline by hour", logStyle())}</select></label><p class="muted" style="margin:0;font-size:13px">One list and the timeline hide Breakfast, Lunch, Dinner, and Snacks. The timeline groups foods by the hour you ate them. Switch back anytime and your foods are still sorted by meal.</p><label>Appearance<select id="themeMode">${opt("dark", "Dark", theme)}${opt("light", "Light", theme)}${opt("auto", "Match device", theme)}</select></label><label style="display:flex;align-items:center;gap:10px"><input id="showFasting" type="checkbox" ${fastingOn() ? "checked" : ""}>Show the fasting timer on Log</label>${cardOrderHTML()}</section>`;
 }
 function logView() {
   const t = totals(cursor), g = dayPlan(cursor), left = g.kcal - t.kcal, x = peek(cursor), canCopy = !x.foods.length && peek(add(cursor, -1)).foods.length;
   const weekStart = add(cursor, -parse(cursor).getDay()), week = Array.from({ length: 7 }, (_, i) => add(weekStart, i));
   const r = 52, len = 2 * Math.PI * r, pct = g.kcal ? Math.min(1, t.kcal / g.kcal) : 0, hasWeight = weights(cursor).length > 0;
-  const tools = dayTools(canCopy), planned = cursor > today();
+  const tools = dayTools(canCopy), planned = cursor > today(), consumed = !!S.profile?.showConsumed;
   return `${dateHeader(7, "week")}
   <div class="weekstrip">${week.map(dayChip).join("")}</div>
   ${planned ? `<p class="notice plannote">Planning ahead. Foods you add here count toward this day when it arrives, and stay out of your averages and expenditure estimate until then.</p>` : ""}
   <div class="dash"><div class="dash-side"><section class="card hero" aria-label="Daily totals">
-    <button class="btn small herogoals" data-pro="goals">${g.kcal ? "Edit goals" : "Set goals"}</button>
-    <div class="ringbox"><svg viewBox="0 0 120 120" role="img" aria-label="${fmt(t.kcal)} calories eaten"><circle class="ringtrack" cx="60" cy="60" r="${r}"/>${pct ? `<circle class="ringfill ${left < 0 ? "over" : ""}" cx="60" cy="60" r="${r}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - pct)).toFixed(1)}"/>` : ""}</svg><div class="ringtext"><b>${fmt(g.kcal ? Math.abs(left) : t.kcal)}</b><span>${!g.kcal ? "calories eaten" : left >= 0 ? "calories left" : "calories over"}</span></div></div>
+    <div class="herobar">${g.kcal ? `<button class="btn small" data-pro="toggleconsumed" aria-pressed="${consumed}">${consumed ? "Consumed" : "Remaining"}</button>` : "<span></span>"}<button class="btn small herogoals" data-pro="goals">${g.kcal ? "Edit goals" : "Set goals"}</button></div>
+    <div class="ringbox"><svg viewBox="0 0 120 120" role="img" aria-label="${fmt(t.kcal)} calories eaten"><circle class="ringtrack" cx="60" cy="60" r="${r}"/>${pct ? `<circle class="ringfill ${left < 0 ? "over" : ""}" cx="60" cy="60" r="${r}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - pct)).toFixed(1)}"/>` : ""}</svg><div class="ringtext"><b>${fmt(g.kcal && !consumed ? Math.abs(left) : t.kcal)}</b><span>${!g.kcal ? "calories eaten" : consumed ? `of ${fmt(g.kcal)} kcal` : left >= 0 ? "calories left" : "calories over"}</span></div></div>
     ${g.kcal ? `<div class="calstats"><div><b>${fmt(t.kcal)}</b><span>Eaten</span></div><div><b>${fmt(g.kcal)}</b><span>${esc(dayLabel(cursor))}</span></div></div>${g.rolled ? `<p class="rollnote">${g.rolled > 0 ? `Includes ${fmt(g.rolled)} kcal left over` : `${fmt(-g.rolled)} kcal less, for extra eaten`} earlier this week</p>` : ""}` : ""}
     <div class="macros">${macroColumn("Protein", t.p, g.p, "--protein")}${macroColumn("Carbs", t.c, g.c, "--carbs")}${macroColumn("Fat", t.f, g.f, "--fat")}</div>${pinned().length ? `<div class="macros pins">${pinnedColumns(x.foods)}</div>` : ""}
   </section>
@@ -1501,13 +1511,14 @@ function dayTools(canCopy) {
   const b = [];
   if (canCopy) b.push(`<button class="btn small" data-act="copyday">Copy previous day</button>`);
   if (has) b.push(`<button class="btn small" data-pro="copyday">Copy day</button>`);
-  if (clip?.type === "day") b.push(`<button class="btn small primary" data-pro="pasteday">Paste day (${clip.items.length})</button>`);
+  if (clip?.type === "day") { b.push(`<button class="btn small primary" data-pro="pasteday">Paste day (${clip.items.length})</button>`); b.push(`<button class="btn small" data-pro="pastedates">Paste to dates</button>`); }
   return b.join("");
 }
 function mealTools(m, es) {
   const b = [];
   if (es.length) b.push(`<button class="link" data-pro="copymeal" data-meal="${m}">Copy meal</button>`);
-  if (clip && clip.type !== "day") b.push(`<button class="link" data-pro="pastemeal" data-meal="${m}">Paste ${clip.items.length === 1 ? "food" : clip.items.length + " foods"}</button>`);
+  if (es.length >= 2) b.push(`<button class="link" data-pro="mealtorecipe" data-meal="${m}">Save as recipe</button>`);
+  if (clip && clip.type !== "day") { b.push(`<button class="link" data-pro="pastemeal" data-meal="${m}">Paste ${clip.items.length === 1 ? "food" : clip.items.length + " foods"}</button>`); b.push(`<button class="link" data-pro="pastedates" data-meal="${m}">Paste to dates</button>`); }
   return b.length ? `<div class="mealtools">${b.join("")}</div>` : "";
 }
 
@@ -1681,6 +1692,16 @@ document.addEventListener("click", ev => {
   if (a === "richadd") addRichFood(+b.dataset.i);
   if (a === "delphoto") { confirmPhoto = b.dataset.id; showPhotos(); }
   if (a === "delphotoyes") { const id = b.dataset.id; confirmPhoto = ""; photoTx("readwrite", s => s.delete(id)).then(showPhotos).catch(showPhotos); }
+  if (a === "editcustom") openCustomEditor(savedFood(M?.sel?.name), "edit");
+  if (a === "dupecustom") openCustomEditor(savedFood(M?.sel?.name), "dupe");
+  if (a === "delcustom") deleteSavedFood(b);
+  if (a === "copycustom") openCustomEditor(M?.sel, "copy");
+  if (a === "mealtorecipe") mealToRecipe(b.dataset.meal);
+  if (a === "toggleconsumed" && S.profile) { if (S.profile.showConsumed) delete S.profile.showConsumed; else S.profile.showConsumed = true; touch(); render(); }
+  if (a === "pastedates") openPasteDates(b.dataset.meal);
+  if (a === "pdpreset") selectPasteDates(b.dataset.preset);
+  if (a === "checkinapply") { S.profile.plan = targets(); touch(); $("#dlg").close(); render(); setSave("Weekly check-in targets applied"); }
+  if (a === "checkinskip") { S.profile.plan = { ...S.profile.plan, setOn: today() }; touch(); $("#dlg").close(); render(); setSave("Kept current targets for this week"); }
 });
 document.addEventListener("input", ev => {
   const t = ev.target;
@@ -1728,6 +1749,7 @@ document.addEventListener("change", ev => {
   if (t.id === "servUnit") { changeServingUnit(t); refreshFormMicros(); updateEatInfo(); }
   if (t.id === "sbasis") { syncEat(); refreshFormMicros(); }
   if (t.id === "logStyle") { const v = t.value; S.profile.hideMeals = v !== "meals"; if (v === "hours") S.profile.timeline = true; else delete S.profile.timeline; touch(); }
+  if (t.id === "themeMode") { if (t.value === "dark") delete S.profile.theme; else S.profile.theme = t.value; touch(); applyTheme(); }
   if (t.id === "coachSwitch") syncCoachFields();
   if (t.id === "goal") { syncRateRow(); if (!$("#rateRow").hidden && !$("#rateAmt").value) $("#rateAmt").focus(); }
   if (t.id === "useTargets") { const row = $("#trackTargetRow"); row.hidden = !t.checked; row.querySelectorAll("input").forEach(i => { i.disabled = !t.checked; }); const roll = $("#trackRollRow"); if (roll) roll.hidden = !t.checked; }
@@ -1750,6 +1772,7 @@ document.addEventListener("change", ev => {
 document.addEventListener("submit", ev => {
   const f = ev.target, t = f.dataset.form, d = new FormData(f);
   if (t === "ngoals") { saveNutrientGoals(f); return; }
+  if (t === "pastedates") { applyPasteDates(f); return; }
   if (t === "daystats") { const x = day(cursor), st = num(d.get("steps")), bf = num(d.get("bf")); if (st > 0) x.steps = Math.round(clamp(st, 0, 200000)); else delete x.steps; if (bf >= 2 && bf <= 75) x.bf = +bf.toFixed(1); else delete x.bf; touch(cursor); render(); setSave("Saved steps and body fat"); }
   if (t === "vbf") { const x = day(cursor), v = num(d.get("vbf")); if (v > 0) x.vbf = v; else delete x.vbf; touch(cursor); render(); setSave(v > 0 ? "Visual body fat saved" : "Visual body fat cleared"); }
   if (t === "coach") {
@@ -1759,6 +1782,7 @@ document.addEventListener("submit", ev => {
     if (mode === "manual") { const manual = { kcal: Math.round(num(d.get("mk"))), p: Math.round(num(d.get("mp"))), c: Math.round(num(d.get("mc"))), f: Math.round(num(d.get("mf"))) }; if (manual.kcal < 800) { err.textContent = "Enter at least 800 calories for a manual target."; err.hidden = false; return; } p.manual = manual; if (p.mode && p.mode !== "manual") p.lastCoachMode = p.mode; }
     if (!readRollover(p, d, err)) return;
     p.mode = mode; p.diet = d.get("diet"); if (mode === "collab") p.nudge = clamp(num(d.get("nudge")), -300, 300); p.week = week;
+    const ci = d.get("checkInDay"); if (ci !== "" && ci != null && Number.isInteger(Number(ci)) && Number(ci) >= 0 && Number(ci) <= 6) p.checkInDay = Number(ci); else delete p.checkInDay;
     if (d.get("predictive")) p.predictive = true; else delete p.predictive;
     if (d.get("stepMod")) p.stepMod = true; else delete p.stepMod;
     const goalKg = goalW > 0 ? +fromUser(goalW).toFixed(3) : 0, sameGoal = p.goalKg && goalW > 0 && goalW.toFixed(1) === toUser(p.goalKg).toFixed(1);
@@ -2331,7 +2355,7 @@ function servAmountInfo(f, q) {
 }
 function servChooserHTML(f) {
   const keep = !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f), db = sw?.unit === "g" ? dbPortion(f) : null;
-  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${sw?.unit === "g" ? `<option value="oz">ounces</option>` : ""}${db ? `<option value="portion">${esc(db.portion)} (${db.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${savedFood(f.name) ? `<div><button type="button" class="link" data-pro="sharefood">Share this ${savedFood(f.name).recipe ? "recipe" : "food"}</button></div>` : ""}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${sw?.unit === "g" ? `<option value="oz">ounces</option>` : ""}${db ? `<option value="portion">${esc(db.portion)} (${db.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${foodManageLinks(f)}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
 }
 // Servings of a regular food, or grams of a USDA food, from the amount and unit chosen.
 // Buttons that set the fraction part of an amount, since phone number pads have no slash key.
@@ -2383,4 +2407,152 @@ function amountOK(r, boxId = "#qty") {
   (boxId === "#qty" ? $("#impact") || $("#chooser .chooseracts") : box?.closest("form")?.querySelector("button[type=submit], .btn.primary"))?.before(p);
   if (box) { box.setAttribute("aria-invalid", "true"); box.focus(); box.select?.(); }
   return false;
+}
+
+/* Custom food and recipe management, copy to custom, and save meal as recipe */
+function foodManageLinks(f) {
+  if (!f) return "";
+  const saved = savedFood(f.name);
+  if (saved) {
+    return `<div class="chooserlinks"><button type="button" class="link" data-pro="editcustom">Edit</button><button type="button" class="link" data-pro="dupecustom">Duplicate</button><button type="button" class="link" data-pro="sharefood">Share</button><button type="button" class="link danger" data-pro="delcustom">Delete</button></div>`;
+  }
+  return `<div class="chooserlinks"><button type="button" class="link" data-pro="copycustom">Copy to custom</button></div>`;
+}
+function openCustomEditor(food, mode) {
+  if (!food || !M) return;
+  if (food.recipe && (mode === "edit" || mode === "dupe")) {
+    const sw = parseServing(food.serv), cooked = sw && sw.unit === "g" ? Math.round(sw.amt * (food.servings || 1)) : "";
+    M.recipe = {
+      name: mode === "dupe" ? `${food.name} (copy)`.slice(0, 70) : food.name,
+      servings: food.servings || 1,
+      cooked,
+      steps: food.steps || "",
+      q: "",
+      items: (food.items || []).map(i => ({ food: { ...i.food }, qty: i.qty })),
+      ...(mode === "edit" ? { editingName: food.name } : {})
+    };
+    M.tab = "recipe";
+    renderDlg();
+    $("#rname")?.focus();
+    return;
+  }
+  const src = mode === "copy" ? (resolveSel()?.f || food) : food;
+  M.editCustom = mode === "edit" ? food.name : null;
+  M.prefill = {
+    name: mode === "dupe" ? `${src.name} (copy)`.slice(0, 80) : src.name,
+    serv: src.serv || "1 serving",
+    kcal: Math.round(num(src.kcal)),
+    p: +num(src.p).toFixed(1),
+    c: +num(src.c).toFixed(1),
+    f: +num(src.f).toFixed(1),
+    ...(src.n ? { n: { ...src.n } } : {}),
+    ...(mode === "edit" && src.barcode ? { barcode: src.barcode } : {})
+  };
+  M.tab = "custom";
+  renderDlg();
+}
+function deleteSavedFood(btn) {
+  const f = savedFood(M?.sel?.name); if (!f) return;
+  if (btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.textContent = "Confirm delete"; return; }
+  S.custom = S.custom.filter(c => c !== f);
+  M.sel = null;
+  touch();
+  const ch = $("#chooser"); if (ch) ch.innerHTML = "";
+  refreshResults();
+  setSave(`Deleted ${f.name} from My foods`);
+}
+function mealToRecipe(meal) {
+  const es = peek(cursor).foods.filter(e => e.meal === meal);
+  if (!es.length) return;
+  openAdd(meal, "recipe");
+  M.recipe = {
+    name: "",
+    servings: 1,
+    cooked: "",
+    steps: "",
+    q: "",
+    items: es.map(e => {
+      const q = e.qty > 0 ? e.qty : 1;
+      return { food: { name: e.name, serv: e.serv || "1 serving", kcal: e.kcal / q, p: e.p / q, c: e.c / q, f: e.f / q, ...(e.n ? { n: scaleN(e.n, 1 / q) } : {}) }, qty: q };
+    })
+  };
+  renderDlg();
+  $("#rname")?.focus();
+}
+
+/* Paste copied food, meal, or day to multiple dates at once */
+function openPasteDates(defaultMeal) {
+  if (!clip?.items?.length) return;
+  const start = cursor >= today() ? cursor : today(), dates = Array.from({ length: 14 }, (_, i) => add(start, i)).filter(d => d <= lastDay());
+  const meal = defaultMeal || clip.items[0]?.meal || mealForNow(), what = clip.type === "day" ? `day (${clip.items.length} foods)` : clip.items.length === 1 ? clip.items[0].name : `${clip.items.length} foods`;
+  $("#dlg").setAttribute("aria-label", "Paste to dates");
+  $("#dlg").innerHTML = `<div class="dlgwrap"><div class="dlghead"><div class="mealhead"><div class="titlebox"><h2>Paste to dates</h2><span class="dlgdate">${esc(what)}</span></div></div>${closeButton()}</div><div class="dlgbody"><form class="stack" data-form="pastedates">
+  ${clip.type !== "day" && !mealsOff() ? `<label>Meal<select name="meal">${MEALS.map(m => opt(m, m, meal)).join("")}</select></label>` : ""}
+  <div class="btnrow"><button type="button" class="btn small" data-pro="pdpreset" data-preset="next7">Next 7 days</button><button type="button" class="btn small" data-pro="pdpreset" data-preset="weekdays">Weekdays</button><button type="button" class="btn small" data-pro="pdpreset" data-preset="clear">Clear</button></div>
+  <div class="datepicks">${dates.map(d => { const dt = parse(d); return `<label class="datepick"><input type="checkbox" name="d" value="${d}"><span><b>${DAY_NAMES[dt.getDay()]}</b><small>${esc(short(d))}</small></span></label>`; }).join("")}</div>
+  <p class="err" id="pdErr" hidden></p>
+  <div><button class="btn primary">Paste to selected days</button></div></form></div></div>`;
+  if (!$("#dlg").open) $("#dlg").showModal();
+}
+function selectPasteDates(preset) {
+  const boxes = [...document.querySelectorAll('[data-form="pastedates"] input[name="d"]')];
+  boxes.forEach((box, i) => {
+    if (preset === "clear") box.checked = false;
+    else if (preset === "next7") box.checked = i < 7;
+    else if (preset === "weekdays") { const dow = parse(box.value).getDay(); box.checked = dow >= 1 && dow <= 5; }
+  });
+}
+function applyPasteDates(form) {
+  if (!clip?.items?.length) return;
+  const fd = new FormData(form), dates = fd.getAll("d").filter(d => isDateKey(d) && d <= lastDay()), err = $("#pdErr");
+  if (!dates.length) { if (err) { err.textContent = "Choose at least one day."; err.hidden = false; } return; }
+  const meal = fd.get("meal");
+  for (const d of dates) {
+    const x = day(d);
+    for (const e of clip.items) {
+      if (clip.type === "day") x.foods.push({ ...e, id: uid() });
+      else { const { t, ...rest } = e; x.foods.push({ ...rest, id: uid(), ...(d === today() ? { t: clockNow() } : {}), ...(MEALS.includes(meal) ? { meal } : {}) }); }
+    }
+  }
+  touchAll();
+  $("#dlg").close();
+  render();
+  setSave(`Pasted to ${dates.length} ${dates.length === 1 ? "day" : "days"}`);
+}
+
+/* Customizable weekly check-in day and check-in review dialog */
+function checkinReady() {
+  const p = S.profile; if (!p?.plan?.setOn) return false;
+  const setOn = p.plan.setOn, now = today(), gap = between(setOn, now);
+  if (p.checkInDay == null) return gap >= 7;
+  if (gap < 1) return false;
+  if (gap >= 7) return true;
+  // Check if the chosen weekday has occurred in (setOn, now].
+  for (let i = 1; i <= gap; i++) if (parse(add(setOn, i)).getDay() === p.checkInDay) return true;
+  return false;
+}
+function openCheckin() {
+  if (!S.profile?.plan) return;
+  const old = S.profile.plan, next = targets(), e = estimate(), w = e.rate * 7;
+  const conf = e.conf >= .7 ? "High confidence" : e.conf >= .3 ? "Building confidence" : "Starting estimate";
+  const row = (label, a, b, u) => `<div class="ckrow"><span>${label}</span><span class="muted mono">${fmt(a)}${u}</span><b class="mono">${fmt(b)}${u}</b><em class="mono">${b === a ? "–" : signed(b - a, 0)}</em></div>`;
+  $("#dlg").setAttribute("aria-label", "Weekly check-in");
+  $("#dlg").innerHTML = `<div class="dlgwrap"><div class="dlghead"><div class="mealhead"><div class="titlebox"><h2>Weekly check-in</h2><span class="dlgdate">Expenditure ${fmt(e.tdee)} kcal · ${conf}</span></div></div>${closeButton()}</div><div class="dlgbody stack">
+  <p class="muted" style="margin:0;font-size:13px">${e.conf ? `Weekly weight trend: ${signed(toUser(w), 2)} ${unit()}/wk across ${e.n} logged days.` : "Still gathering data. Tare is using your starting estimate until you have 7 logged days and 4 weigh-ins."} Applying updates your daily targets; keeping current targets postpones check-in until next week.</p>
+  <div class="cktable"><div class="ckrow ckhead"><span></span><span>Current</span><span>New</span><span>Change</span></div>${row("Calories", old.kcal, next.kcal, "")}${row("Protein", old.p, next.p, " g")}${row("Carbs", old.c, next.c, " g")}${row("Fat", old.f, next.f, " g")}</div>
+  ${next.floored ? `<p class="warn" style="margin:0">Held at your calorie floor (${fmt(calorieFloor())} kcal).</p>` : ""}
+  <div class="btnrow"><button type="button" class="btn primary" data-pro="checkinapply">Apply new targets</button><button type="button" class="btn" data-pro="checkinskip">Keep current targets</button></div></div></div>`;
+  if (!$("#dlg").open) $("#dlg").showModal();
+}
+
+/* Light / Dark / System appearance */
+function applyTheme() {
+  const pref = S.profile?.theme || "dark";
+  const light = pref === "light" || (pref === "auto" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches);
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", light ? "#f3f5f7" : "#111315");
+}
+if (typeof matchMedia === "function") {
+  try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (S.profile?.theme === "auto") applyTheme(); }); } catch (e) {}
 }
