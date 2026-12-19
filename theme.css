@@ -656,4 +656,7 @@ html[data-theme="light"][data-rail] nav button[aria-current="page"] { background
 .waterform { display: flex; gap: 6px; align-items: center; }
 .waterform input { width: 82px; min-height: 36px; padding: 6px 10px; text-align: right; }
 
-
+/* Mobile table and form select spacing */
+.tbl.tight tbody th { white-space: normal; }
+.weekgrid { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
+.form > .half:has(+ #floorRow[hidden]) { grid-column: 1 / -1; }
