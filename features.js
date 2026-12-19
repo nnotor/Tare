@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "39";
+window.TARE_FEATURES_BUILD = "40";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -220,7 +220,8 @@ function syncCoachFields() {
 function targetsPanel(g, e, setupMode) {
   const off = !setupMode && coachingOff();
   if (off && !g.kcal) return `<section class="label"><h2>Tracking</h2><div class="cal"><div><b style="font:800 16px var(--display)">Coaching</b></div><b style="font-size:30px">Off</b></div><p class="muted" style="margin:9px 0 0;font-size:13px">Tare is recording calories and macros without daily targets. Add targets on this screen if you want them.</p></section>`;
-  return `<section class="label"><h2>Targets</h2><div class="cal"><div><b style="font:800 16px var(--display)">Calories</b></div><b>${fmt(g.kcal)}</b></div><div class="row"><b>Protein</b><span class="mono">${g.p} g</span></div><div class="row"><b>Carbs</b><span class="mono">${g.c} g</span></div><div class="row"><b>Fat</b><span class="mono">${g.f} g</span></div>${off ? "" : `<div class="row"><span>Expenditure</span><span class="mono">${fmt(e.tdee)} kcal</span></div>`}${!off && !setupMode && S.profile?.goal === 0 && S.profile.mode !== "manual" && maintenanceNudge(latestTrend()) ? `<div class="row"><span>Maintenance correction</span><span class="mono">${signed(maintenanceNudge(latestTrend()), 0)} kcal</span></div>` : ""}<p class="muted" style="margin:9px 0 0;font-size:13px">${off ? "Your own targets. Coaching is off, so Tare will not change them." : `Set ${esc(short(g.setOn))}. ${g.floored ? "Held at the minimum calorie floor. Consider a slower rate." : "Check-ins run every 7 days."}`}</p></section>`;
+  const ciDay = S.profile?.checkInDay, ciNote = ciDay != null ? `Check-ins run every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][ciDay]}.` : "Check-ins run every 7 days.";
+  return `<section class="label"><h2>Targets</h2><div class="cal"><div><b style="font:800 16px var(--display)">Calories</b></div><b>${fmt(g.kcal)}</b></div><div class="row"><b>Protein</b><span class="mono">${g.p} g</span></div><div class="row"><b>Carbs</b><span class="mono">${g.c} g</span></div><div class="row"><b>Fat</b><span class="mono">${g.f} g</span></div>${off ? "" : `<div class="row"><span>Expenditure</span><span class="mono">${fmt(e.tdee)} kcal</span></div>`}${!off && !setupMode && S.profile?.goal === 0 && S.profile.mode !== "manual" && maintenanceNudge(latestTrend()) ? `<div class="row"><span>Maintenance correction</span><span class="mono">${signed(maintenanceNudge(latestTrend()), 0)} kcal</span></div>` : ""}<p class="muted" style="margin:9px 0 0;font-size:13px">${off ? "Your own targets. Coaching is off, so Tare will not change them." : `Set ${esc(short(g.setOn))}. ${g.floored ? "Held at the minimum calorie floor. Consider a slower rate." : ciNote}`}</p></section>`;
 }
 function trackingTargets() {
   const p = S.profile, m = p.manual || { kcal: "", p: "", c: "", f: "" }, on = !!p.useTargets;
@@ -396,7 +397,7 @@ function smoothTrend(ws) {
   return m;
 }
 function trendPicker() {
-  return `<label class="trendpick"><span class="sr-only">Weight trend method</span><select id="trendMode">${TREND_MODES.map(([v, l]) => opt(v, l, trendMode())).join("")}</select></label>`;
+  return `<label class="trendpick"><span class="sr-only">Weight trend method</span><select id="trendMode" aria-label="Weight trend method">${TREND_MODES.map(([v, l]) => opt(v, l, trendMode())).join("")}</select></label>`;
 }
 
 /* Steps and body fat */
@@ -1137,7 +1138,7 @@ function recipeResults(r) {
 }
 function recipeBody() {
   const r = M.recipe || (M.recipe = { name: "", servings: 4, q: "", items: [] }), t = recipeTotals(r), s = Math.max(.1, num(r.servings, 1));
-  return `<div class="form recipehead"><label>Recipe name<input id="rname" maxlength="70" value="${esc(r.name)}" placeholder="Turkey chili"></label><label>Servings made<input id="rserv" type="number" inputmode="decimal" min="0.5" step="any" value="${esc(r.servings)}"></label><label class="full">Cooked weight (g), optional<input id="rcooked" type="number" inputmode="decimal" min="1" step="any" value="${esc(r.cooked || "")}" placeholder="Weigh the finished dish to log it by grams"></label><label class="full">Directions, optional<textarea id="rsteps" rows="3" maxlength="${STEPS_MAX}" placeholder="Steps to make it">${esc(r.steps || "")}</textarea></label></div>
+  return `<div class="form recipehead"><label>Recipe name<input id="rname" maxlength="70" value="${esc(r.name)}" placeholder="Turkey chili"></label><label>Servings made<input id="rserv" type="number" inputmode="decimal" min="0.5" step="any" value="${esc(r.servings)}"></label><label class="full">Cooked weight (g), optional<input id="rcooked" type="number" inputmode="decimal" min="1" step="any" value="${esc(r.cooked || "")}" placeholder="Finished weight, to log by grams"></label><label class="full">Directions, optional<textarea id="rsteps" rows="3" maxlength="${STEPS_MAX}" placeholder="Steps to make it">${esc(r.steps || "")}</textarea></label></div>
   ${recipeImportHTML()}
   <input id="rq" type="search" placeholder="Add an ingredient" aria-label="Add an ingredient" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" value="${esc(r.q)}">
   <div id="rRes">${recipeResults(r)}</div>
@@ -2524,10 +2525,11 @@ function openPasteDates(defaultMeal) {
 }
 function selectPasteDates(preset) {
   const boxes = [...document.querySelectorAll('[data-form="pastedates"] input[name="d"]')];
-  boxes.forEach((box, i) => {
+  let picked = 0;
+  boxes.forEach(box => {
     if (preset === "clear") box.checked = false;
-    else if (preset === "next7") box.checked = i < 7;
-    else if (preset === "weekdays") { const dow = parse(box.value).getDay(); box.checked = dow >= 1 && dow <= 5; }
+    else if (preset === "next7") box.checked = box.value !== cursor && picked++ < 7;
+    else if (preset === "weekdays") { const dow = parse(box.value).getDay(); box.checked = box.value !== cursor && dow >= 1 && dow <= 5; }
   });
 }
 function applyPasteDates(form) {
