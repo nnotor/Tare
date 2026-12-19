@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "33";
+window.TARE_FEATURES_BUILD = "34";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -472,7 +472,7 @@ function goalEta() {
 function rolloverFields(p) {
   const fl = p.floor === "off" ? "off" : Number(p.floor) > 0 ? "custom" : "standard", coached = !coachingOff() && p.mode !== "manual";
   return `<div class="full stack" style="gap:8px"><label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input name="rollover" type="checkbox" ${p.rollover ? "checked" : ""}>Roll unused or extra calories into the rest of the week</label><p class="muted" style="margin:0;font-size:13px">Finished days that came in under or over target move the difference to the days left this week, within 40% of each day's target. Days without food logged carry nothing.</p></div>
-  ${coached ? `<div class="full form"><label class="half">Calorie floor<select id="pfloor" name="floor">${opt("standard", `Standard (${p.sex === "f" ? "1,200" : "1,500"})`, fl)}${opt("custom", "My own", fl)}${opt("off", "Lowest (800)", fl)}</select></label><label class="half" id="floorRow" ${fl === "custom" ? "" : "hidden"}>Floor (kcal)<input id="pfloorkcal" name="floorKcal" type="number" min="800" max="4000" step="10" value="${Number(p.floor) > 0 ? p.floor : ""}"></label><p class="muted full" style="margin:0;font-size:13px">The coach never sets a target below the floor. Lower it only with care, and talk with a clinician before eating under 1,200 calories a day.</p></div>` : ""}`;
+  ${coached ? `<div class="full form"><label class="half">Calorie floor<select id="pfloor" name="floor">${opt("standard", `Standard (${p.sex === "f" ? "1,200" : "1,500"})`, fl)}${opt("custom", "My own", fl)}${opt("off", "Lowest (800)", fl)}</select></label><label class="half" id="floorRow" ${fl === "custom" ? "" : "hidden"}>Floor (kcal)<input id="pfloorkcal" name="floorKcal" type="number" min="800" max="4000" step="10" value="${Number(p.floor) > 0 ? p.floor : ""}" ${fl === "custom" ? "" : "disabled"}></label><p class="muted full" style="margin:0;font-size:13px">The coach never sets a target below the floor. Lower it only with care, and talk with a clinician before eating under 1,200 calories a day.</p></div>` : ""}`;
 }
 function readRollover(p, d, err) {
   if (d.get("rollover")) p.rollover = true; else delete p.rollover;
@@ -493,7 +493,7 @@ function planExtras() {
   ${p.goal === 0 ? `<p class="muted full" style="margin:0;font-size:13px">Dynamic maintenance keeps your intake at your expenditure while your trend stays within ${toUser(MAINT_BAND_KG).toFixed(1)} ${unit()} of this weight. Outside that range, it adds a small deficit or surplus until you are back.</p>` : ""}
   <div class="full"><label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input id="ppredict" name="predictive" type="checkbox" ${p.predictive ? "checked" : ""}>Expenditure modifier: predict goal changes</label><p class="muted" style="margin:6px 0 0;font-size:13px">${esc(predictiveNote())}</p></div>
   <div class="full"><label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input name="stepMod" type="checkbox" ${p.stepMod ? "checked" : ""}>Expenditure modifier: step-informed updates</label><p class="muted" style="margin:6px 0 0;font-size:13px">When your daily steps change clearly from one week to the next, the estimate responds faster to matching changes in your intake and weight. Steps are never counted as calories. Log steps beside your weight on Log.</p></div>
-  <label class="full" id="nudgeRow" ${mode === "collab" ? "" : "hidden"}>Adjust coach's calories (-300 to +300)<input id="pnudge" name="nudge" type="number" step="any" min="-300" max="300" value="${num(p.nudge)}"></label>
+  <label class="full" id="nudgeRow" ${mode === "collab" ? "" : "hidden"}>Adjust coach's calories (-300 to +300)<input id="pnudge" name="nudge" type="number" step="any" min="-300" max="300" value="${num(p.nudge)}" ${mode === "collab" ? "" : "disabled"}></label>
   <div class="full form" id="manualRow" ${mode === "manual" ? "" : "hidden"}><label class="half">Calories<input id="mk" name="mk" type="number" min="800" max="8000" value="${m.kcal}" ${mode === "manual" ? "" : "disabled"}></label><label class="half">Protein (g)<input id="mp" name="mp" type="number" min="0" max="500" value="${m.p}" ${mode === "manual" ? "" : "disabled"}></label><label class="half">Carbs (g)<input id="mc" name="mc" type="number" min="0" max="1000" value="${m.c}" ${mode === "manual" ? "" : "disabled"}></label><label class="half">Fat (g)<input id="mf" name="mf" type="number" min="0" max="400" value="${m.f}" ${mode === "manual" ? "" : "disabled"}></label></div>
   <div class="full"><b style="font-size:13px">Weekly day types</b><div class="weekgrid">${DAY_NAMES.map((d, i) => `<label>${d}<select id="wk${i}" name="wk${i}">${Object.entries(DAY_TYPES).map(([k, v]) => opt(k, v[0], week[i])).join("")}</select></label>`).join("")}</div><p class="muted" style="margin:6px 0 0;font-size:13px">High, low, and fasting days keep your weekly calorie average the same. Tare allows up to 2 fasting days per week.</p></div>
   ${rolloverFields(p)}
@@ -768,15 +768,18 @@ function foodHistory() {
     });
   }
   for (const h of map.values()) h.food = h.usual || h.latest;
-  return M.hist = map;
+  if (M) M.hist = map;
+  return map;
 }
 // The amount usually eaten of a food, in its own serving, or null if it has not been logged.
 function usualAmount(f) {
   const h = foodHistory().get(f?.name); if (!h) return null;
   const q = h.food.lastQty || 1;
+  if (f.db) {
+    const had = parseServing(h.food.serv);
+    return had && had.unit !== "ml" ? had.amt * (had.unit === "oz" ? SERVING_UNITS.oz : 1) * q : null;
+  }
   if (h.food.serv === f.serv) return q;
-  const had = parseServing(h.food.serv);
-  if (f.db && had && had.unit !== "ml") return had.amt * (had.unit === "oz" ? SERVING_UNITS.oz : 1) * q;
   return null;
 }
 const clockMinutes = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
@@ -841,7 +844,14 @@ function resolveSel() {
     return { f: { name: f.name, serv, kcal: f.kcal * factor, p: f.p * factor, c: f.c * factor, f: f.f * factor, ...(f.n ? { n: scaleN(f.n, factor) } : {}) }, q: 1 };
   }
   const q = +selServings().toFixed(3);
-  return q > 0 ? { f, q } : null;
+  if (!(q > 0)) return null;
+  const u = $("#qtyUnit")?.value || "serv", a = num($("#qty")?.value);
+  if (u === "w" || u === "oz" || u === "portion") {
+    const sw = servingWeight(f), db = dbPortion(f), shown = +a.toFixed(2);
+    const serv = u === "portion" && db ? `${shown} × ${db.portion} (${+(a * db.portionGrams).toFixed(1)} g)` : u === "oz" ? `${shown} oz` : `${shown} ${sw?.unit || "g"}`;
+    return { f: { name: f.name, serv, kcal: f.kcal * q, p: f.p * q, c: f.c * q, f: f.f * q, ...(f.n ? { n: scaleN(f.n, q) } : {}) }, q: 1 };
+  }
+  return { f, q };
 }
 function chooserActions(f) {
   const fav = favorites().some(x => favId(x) === favId({ name: f.name, serv: f.serv, qty: f.lastQty || 1 }));
@@ -852,12 +862,12 @@ function toggleFavorite(btn) {
   const i = selFavIndex();
   if (i >= 0) { S.profile.favs = favorites().filter((_, j) => j !== i); setSave("Removed this amount from favorites"); }
   else {
-    const r = resolveSel(); if (!r) return;
+    const r = resolveSel(); if (!amountOK(r)) return;
     const another = favorites().some(x => x.name === r.f.name);
     S.profile.favs = [{ ...amountFood(r.f), qty: +r.q.toFixed(3) }, ...favorites()].slice(0, FAV_MAX);
     setSave(favorites().length >= FAV_MAX ? `Saved. You can keep up to ${FAV_MAX} favorites.` : another ? "Saved this amount as another favorite" : "Saved to favorites with this amount");
   }
-  touch(); syncFavBtn();
+  touch(); refreshResults(); syncFavBtn();
 }
 // What the day will add up to after this food, and anything waiting on the plate.
 function impactHTML() {
@@ -906,7 +916,9 @@ function logPlate() {
 // The + on a result adds it at the amount it was last logged, or its listed serving, without opening it.
 function quickPlate(btn) {
   const f = M?.list?.[+btn.dataset.i]; if (!f) return;
-  plateAdd(f, f.lastQty || 1);
+  const q = f.lastQty || 1;
+  if (f.kcal * q > ENTRY_KCAL_MAX) { setSave("That amount looks too large. Open the food to adjust it."); return; }
+  plateAdd(f, q);
   btn.innerHTML = ICONS.check; btn.classList.add("done");
   setTimeout(() => { if (btn.isConnected) { btn.innerHTML = ICONS.plus; btn.classList.remove("done"); } }, 900);
 }
@@ -1115,6 +1127,7 @@ function saveRecipe(addIt) {
   const r = M.recipe, name = String(r.name).trim(), s = num(r.servings), err = $("#rErr");
   if (!name || !(s > 0)) { if (err) { err.textContent = "Add a recipe name and a serving count."; err.hidden = false; } return; }
   const t = recipeTotals(r), n = {}; for (const k in t.n) n[k] = +(t.n[k] / s).toFixed(2);
+  if (Math.round(t.kcal / s) > ENTRY_KCAL_MAX) { if (err) { err.textContent = "That amount looks too large. Check the ingredients or servings and try again."; err.hidden = false; } return; }
   const cooked = num(r.cooked), food = { name: name.slice(0, 80), serv: cooked > 0 ? `1 serving (${+(cooked / s).toFixed(cooked / s >= 10 ? 0 : 1)} g)` : "1 serving", kcal: Math.round(t.kcal / s), p: +(t.p / s).toFixed(1), c: +(t.c / s).toFixed(1), f: +(t.f / s).toFixed(1), recipe: true, ...(Object.keys(n).length ? { n } : {}), ...(String(r.steps || "").trim() ? { steps: String(r.steps).trim().slice(0, STEPS_MAX) } : {}), servings: s, items: r.items.filter(i => i.qty > 0).slice(0, 80).map(i => ({ food: slimFood(i.food), qty: +num(i.qty).toFixed(3) })) };
   S.custom = [food, ...S.custom.filter(c => c.barcode || c.name !== food.name)].slice(0, 300); touch();
   if (addIt) addEntry(food, 1);
@@ -1182,7 +1195,7 @@ function microsCard(x) {
   const foods = x.foods || [], withData = foods.filter(e => e.n && Object.keys(e.n).length).length, totals = {};
   for (const e of foods) for (const k in e.n || {}) totals[k] = (totals[k] || 0) + num(e.n[k]);
   const keys = microsExpanded ? null : ["fiber", "sugar", "satfat", "sodium"];
-  const note = !foods.length ? "Log food to see micronutrients." : !withData ? "None of today's foods include micronutrient data. USDA foods, scanned products, and labels usually do." : withData < foods.length ? `Based on ${withData} of ${foods.length} foods, so true totals may be higher.` : `Based on all ${foods.length} foods.`;
+  const note = !foods.length ? "Log food to see micronutrients." : !withData ? `None of ${cursor === today() ? "today's" : "this day's"} foods include micronutrient data. USDA foods, scanned products, and labels usually do.` : withData < foods.length ? `Based on ${withData} of ${foods.length} foods, so true totals may be higher.` : `Based on all ${foods.length} foods.`;
   return `<section class="card microcard"><div class="mealtitle"><h2>Micronutrients</h2><button class="link" data-pro="ngoals">Goals</button><button class="link" data-pro="microtoggle" aria-expanded="${microsExpanded}">${microsExpanded ? "Show less" : "Show all"}</button></div><div class="microlist">${microRows(totals, keys, foods)}</div><p class="micronote">${esc(note)}</p></section>`;
 }
 
@@ -1684,7 +1697,7 @@ document.addEventListener("input", ev => {
   if ($("#gKcal")) updateGoalTotal();
   if (t.id === "ptext" && M?.parse) { M.parse.text = t.value; clearTimeout(parseTimer); parseTimer = setTimeout(() => { if (M?.parse && $("#ptext")) { reparse(); refreshParsed(); } }, 350); }
   if (t.dataset.pamt != null && M?.parse) {
-    const it = M.parse.items[+t.dataset.pamt]; if (it) { it.amt = Math.max(0, num(t.value)); const el = $("#pk" + t.dataset.pamt); if (el) el.textContent = `${fmt(parsedTotals(it).kcal)} kcal`; const s = parsedSummary(), tot = $("#pTotal"); if (tot) tot.textContent = `${s.n} ${s.n === 1 ? "food" : "foods"} · ${s.text}`; }
+    const it = M.parse.items[+t.dataset.pamt]; if (it) { it.amt = Math.max(0, num(t.value)); const el = $("#pk" + t.dataset.pamt); if (el) el.textContent = `${fmt(parsedTotals(it).kcal)} kcal`; const s = parsedSummary(), tot = $("#pTotal"); if (tot) tot.textContent = `${s.n} ${s.n === 1 ? "food" : "foods"} · ${s.text}`; const btn = $("[data-pro=padd]"); if (btn) { btn.disabled = !s.n; btn.textContent = M.parse.target === "recipe" ? `Add ${s.n} to recipe` : `Add ${s.n} ${s.n === 1 ? "food" : "foods"}`; } const err = $("#pErr"); if (err) err.hidden = true; }
   }
   if (!M?.recipe) return;
   if (t.id === "rname") M.recipe.name = t.value;
@@ -1721,8 +1734,8 @@ document.addEventListener("change", ev => {
   if (t.id === "training" && TRAINING[t.value]) { const sel = document.getElementById("protein"); if (sel) sel.value = String(TRAINING[t.value][1]); }
   if (t.id === "labelLang") { if (t.value === "eng") delete S.profile.labelLang; else S.profile.labelLang = t.value; touch(); }
   if (t.id === "trendMode") { if (t.value === "standard") delete S.profile.trend; else S.profile.trend = t.value; touch(); render(); setSave(t.value === "standard" ? "Standard weight trend" : "Responsive weight trend. Past trend values can change as you add weigh-ins."); }
-  if (t.id === "pfloor") { const row = $("#floorRow"); if (row) row.hidden = t.value !== "custom"; }
-  if (t.id === "pmode") { const row = $("#manualRow"), manual = t.value === "manual"; $("#nudgeRow").hidden = t.value !== "collab"; row.hidden = !manual; row.querySelectorAll("input").forEach(i => { i.disabled = !manual; }); }
+  if (t.id === "pfloor") { const row = $("#floorRow"), custom = t.value === "custom"; if (row) row.hidden = !custom; if ($("#pfloorkcal")) $("#pfloorkcal").disabled = !custom; }
+  if (t.id === "pmode") { const row = $("#manualRow"), manual = t.value === "manual", collab = t.value === "collab"; $("#nudgeRow").hidden = !collab; if ($("#pnudge")) $("#pnudge").disabled = !collab; row.hidden = !manual; row.querySelectorAll("input").forEach(i => { i.disabled = !manual; }); }
   if (t.id === "contrib") { contributor = t.value; render(); }
   if (t.id === "richKey") { richKey = t.value; refreshRich(); }
   if (t.id === "showFasting") { S.profile.hideFasting = !t.checked; if (t.checked) delete S.profile.hideFasting; touch(); }
@@ -1745,7 +1758,7 @@ document.addEventListener("submit", ev => {
     const mode = d.get("mode"), goalW = num(d.get("goalWeight"));
     if (mode === "manual") { const manual = { kcal: Math.round(num(d.get("mk"))), p: Math.round(num(d.get("mp"))), c: Math.round(num(d.get("mc"))), f: Math.round(num(d.get("mf"))) }; if (manual.kcal < 800) { err.textContent = "Enter at least 800 calories for a manual target."; err.hidden = false; return; } p.manual = manual; if (p.mode && p.mode !== "manual") p.lastCoachMode = p.mode; }
     if (!readRollover(p, d, err)) return;
-    p.mode = mode; p.diet = d.get("diet"); p.nudge = clamp(num(d.get("nudge")), -300, 300); p.week = week;
+    p.mode = mode; p.diet = d.get("diet"); if (mode === "collab") p.nudge = clamp(num(d.get("nudge")), -300, 300); p.week = week;
     if (d.get("predictive")) p.predictive = true; else delete p.predictive;
     if (d.get("stepMod")) p.stepMod = true; else delete p.stepMod;
     const goalKg = goalW > 0 ? +fromUser(goalW).toFixed(3) : 0, sameGoal = p.goalKg && goalW > 0 && goalW.toFixed(1) === toUser(p.goalKg).toFixed(1);
@@ -1853,7 +1866,7 @@ async function saveCsv(name, rows) {
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e?.name === "AbortError") return; }
   const url = URL.createObjectURL(file), a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-const loggedDays = () => Object.keys(S.days).filter(d => { const x = peek(d); return x.foods.length || x.w || x.steps || x.bf || x.vbf || x.note; }).sort();
+const loggedDays = () => Object.keys(S.days).filter(d => { const x = peek(d); return x.foods.length || x.w || x.steps || x.bf || x.vbf || x.note || x.period || (x.m && Object.keys(x.m).length); }).sort();
 function exportFoodsCsv() {
   const rows = [["Date", "Time", "Meal", "Food", "Serving", "Servings", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", ...MICROS.map(m => `${m.label} (${m.u})`)]];
   for (const d of loggedDays()) {
@@ -2078,7 +2091,7 @@ const DENSITY = [[/\b(rolled oats|oats|oatmeal|granola|muesli)\b.*\b(dry|rolled|
 const LIQUID = DENSITY[DENSITY.length - 1][0], liquidDensity = name => LIQUID.test(String(name).toLowerCase()) && !/\b(sour|whipped|powder|dry|dehydrated)\b/i.test(name);
 const densityGuess = name => { const l = String(name).toLowerCase(); for (const [re, d] of DENSITY) if (re.test(l)) return d; return .6; };
 function cleanFoodWords(s, recipe) {
-  let t = String(s).toLowerCase().replace(recipe ? /,/g : /$^/, " ").replace(PREP_WORDS, " ");
+  let t = fold(s).replace(recipe ? /,/g : /$^/, " ").replace(PREP_WORDS, " ");
   for (const [re, to] of WORD_SWAPS) t = t.replace(re, to);
   t = t.replace(/\s+or\s+.*$/, "").replace(/[^a-z0-9%&'\- ]/g, " ").replace(/\s+/g, " ").trim();
   t = t.replace(/^(and|with|of|the|my|some)\s+/, "").replace(/\s+(and|with|of)$/, "").trim();
@@ -2180,8 +2193,9 @@ function matchPiece(piece, recipe) {
     // A close match whose serving converts cleanly beats the top match whose serving does not.
     const reach = q.ml || q.g ? 40 : 15, firstSure = ranked.findIndex(x => x.score >= ranked[0].score - reach && convertAmount(x.food, q).sure);
     item.ai = firstSure > 0 ? firstSure : 0;
-    // A food you have logged before beats a database food with a similar name.
-    const typed = new Set(searchQuery(query).stems), known = alts.findIndex(f => foodHistory().has(f.name) && searchTokens(String(f.name).toLowerCase()).every(w => typed.has(stemWord(w))));
+    // A food you have logged before beats a database food with a similar name, as long as it can convert the amount.
+    const pickedSure = convertAmount(alts[item.ai], q).sure;
+    const typed = new Set(searchQuery(query).stems), known = alts.findIndex(f => foodHistory().has(f.name) && searchTokens(String(f.name).toLowerCase()).every(w => typed.has(stemWord(w))) && (!pickedSure || convertAmount(f, q).sure));
     if (known >= 0) item.ai = known;
     setParsedAmount(item);
   }
@@ -2205,13 +2219,13 @@ function parseRowHTML(it, i) {
   <div class="prow"><input data-pamt="${i}" type="number" inputmode="decimal" min="0" step="any" value="${it.amt}" aria-label="Amount of ${esc(f.name)}"><span class="punit">${f.db ? "g" : `× ${esc(f.serv)}`}</span><span class="pkcal" id="pk${i}">${fmt(k.kcal)} kcal</span><button type="button" class="iconbtn quiet" data-pro="pdel" data-i="${i}" aria-label="Remove ${esc(f.name)}">${ICONS.close}</button></div>${it.sure ? "" : `<span class="pwarn">Check this amount. Tare guessed the serving size.</span>`}</div>`;
 }
 function parsedSummary() {
-  const items = M.parse.items.filter(it => it.alts.length), t = items.reduce((a, it) => { const k = parsedTotals(it); return { kcal: a.kcal + k.kcal, p: a.p + k.p, c: a.c + k.c, f: a.f + k.f }; }, { kcal: 0, p: 0, c: 0, f: 0 });
+  const items = M.parse.items.filter(it => it.alts.length && it.amt > 0), t = items.reduce((a, it) => { const k = parsedTotals(it); return { kcal: a.kcal + k.kcal, p: a.p + k.p, c: a.c + k.c, f: a.f + k.f }; }, { kcal: 0, p: 0, c: 0, f: 0 });
   return { n: items.length, text: `${fmt(t.kcal)} kcal · ${Math.round(t.p)}P ${Math.round(t.c)}C ${Math.round(t.f)}F` };
 }
 function parsedListHTML() {
   const P = M.parse; if (!P.items.length) return P.text.trim() ? `<p class="muted" style="margin:0">No foods found yet.</p>` : "";
   const s = parsedSummary(), recipe = P.target === "recipe";
-  return `<div class="plist">${P.items.map(parseRowHTML).join("")}</div><p class="mono muted" id="pTotal" style="margin:0">${s.n} ${s.n === 1 ? "food" : "foods"} · ${s.text}</p><div><button type="button" class="btn primary" data-pro="padd" ${s.n ? "" : "disabled"}>${recipe ? `Add ${s.n} to recipe` : `Add ${s.n} ${s.n === 1 ? "food" : "foods"}`}</button></div>`;
+  return `<div class="plist">${P.items.map(parseRowHTML).join("")}</div><p class="mono muted" id="pTotal" style="margin:0">${s.n} ${s.n === 1 ? "food" : "foods"} · ${s.text}</p><p class="err" id="pErr" role="alert" hidden></p><div><button type="button" class="btn primary" data-pro="padd" ${s.n ? "" : "disabled"}>${recipe ? `Add ${s.n} to recipe` : `Add ${s.n} ${s.n === 1 ? "food" : "foods"}`}</button></div>`;
 }
 function refreshParsed() { const box = $("#plist"); if (box) box.innerHTML = parsedListHTML(); }
 // Describe and recipe import each keep their own text while the add sheet is open.
@@ -2247,6 +2261,8 @@ function addParsed() {
     for (const it of items) { const f = it.alts[it.ai]; M.recipe.items.push({ food: f, qty: f.db ? +(it.amt / 100).toFixed(3) : it.amt }); }
     M.parse = M.parses.recipe = { target: "recipe", text: "", items: [], msg: "", open: false }; renderDlg(); return;
   }
+  const big = items.find(it => parsedTotals(it).kcal > ENTRY_KCAL_MAX);
+  if (big) { const err = $("#pErr"); if (err) { err.textContent = "One of these amounts looks too large. Check it and try again."; err.hidden = false; } return; }
   for (const it of items) { const f = it.alts[it.ai]; if (f.db) addEntry({ name: f.name, serv: `${it.amt} g`, kcal: f.kcal * it.amt / 100, p: f.p * it.amt / 100, c: f.c * it.amt / 100, f: f.f * it.amt / 100, ...(f.n ? { n: scaleN(f.n, it.amt / 100) } : {}) }, 1); else addEntry(f, it.amt); }
   $("#dlg").close(); render(); setSave(`Added ${items.length} ${items.length === 1 ? "food" : "foods"}`);
 }
@@ -2301,17 +2317,21 @@ function servingWeight(f) {
   if (w.unit === "oz") return densityGuess(f.name) >= 1 ? { amt: w.amt * 29.5735, unit: "ml" } : { amt: w.amt * SERVING_UNITS.oz, unit: "g" };
   return { amt: w.amt, unit: "g" };
 }
+function dbPortion(f) {
+  const e = f && !f.db ? foodDbNames.get(f.name) : null;
+  return e && e.row[5] && e.row[6] > 0 ? { portion: e.row[5], portionGrams: e.row[6] } : null;
+}
 const weightText = (v, u) => `${v >= 10 ? fmt(v) : +v.toFixed(1)} ${u}`;
 function servAmountInfo(f, q) {
   const u = $("#qtyUnit")?.value || "serv", sw = servingWeight(f), parts = [];
   if (u !== "serv" && u !== "w" && sw) parts.push(`<b class="weighout">${weightText(q * sw.amt, sw.unit)}</b>`);
-  if (u !== "serv") parts.push(`${+q.toFixed(2)} × ${esc(f.serv)}`);
+  if (u !== "serv" && u !== "w" && u !== "oz" && u !== "portion") parts.push(`${+q.toFixed(2)} × ${esc(f.serv)}`);
   parts.push(`${fmt(f.kcal * q)} kcal · ${Math.round(f.p * q)}P ${Math.round(f.c * q)}C ${Math.round(f.f * q)}F`);
   return parts.join(" · ");
 }
 function servChooserHTML(f) {
-  const keep = !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f);
-  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${savedFood(f.name) ? `<div><button type="button" class="link" data-pro="sharefood">Share this ${savedFood(f.name).recipe ? "recipe" : "food"}</button></div>` : ""}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
+  const keep = !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f), db = sw?.unit === "g" ? dbPortion(f) : null;
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${sw?.unit === "g" ? `<option value="oz">ounces</option>` : ""}${db ? `<option value="portion">${esc(db.portion)} (${db.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${savedFood(f.name) ? `<div><button type="button" class="link" data-pro="sharefood">Share this ${savedFood(f.name).recipe ? "recipe" : "food"}</button></div>` : ""}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
 }
 // Servings of a regular food, or grams of a USDA food, from the amount and unit chosen.
 // Buttons that set the fraction part of an amount, since phone number pads have no slash key.
@@ -2328,6 +2348,8 @@ function selServings() {
   const f = M.sel, a = num($("#qty")?.value), u = $("#qtyUnit")?.value || "serv";
   if (BY_NUTRIENT.some(b => b[0] === u)) return num(f[u]) > 0 ? a / num(f[u]) : 0;
   if (u === "w") { const sw = servingWeight(f); return sw ? a / sw.amt : 0; }
+  if (u === "oz") { const sw = servingWeight(f); return sw?.unit === "g" ? a * SERVING_UNITS.oz / sw.amt : 0; }
+  if (u === "portion") { const sw = servingWeight(f), db = dbPortion(f); return sw?.unit === "g" && db ? a * db.portionGrams / sw.amt : 0; }
   return a;
 }
 function unitAmount(f, unitName, grams) {
@@ -2343,9 +2365,9 @@ function changeQtyUnit(sel) {
     const v = unitAmount(f, sel.value, grams > 0 ? grams : 100);
     qty.value = sel.value === "kcal" ? Math.round(v) : +v.toFixed(sel.value === "portion" ? 2 : 1);
   } else {
-    const sw = servingWeight(f), per = u => u === "serv" ? 1 : u === "w" ? (sw ? sw.amt : 0) : num(f[u]);
+    const sw = servingWeight(f), db = dbPortion(f), per = u => u === "serv" ? 1 : u === "w" ? (sw ? sw.amt : 0) : u === "oz" ? (sw?.unit === "g" ? sw.amt / SERVING_UNITS.oz : 0) : u === "portion" ? (sw?.unit === "g" && db ? sw.amt / db.portionGrams : 0) : num(f[u]);
     const servings = per(before) > 0 ? a / per(before) || 1 : 1, v = servings * per(sel.value);
-    qty.value = sel.value === "kcal" || (sel.value === "w" && v >= 10) ? Math.round(v) : +v.toFixed(sel.value === "serv" ? 2 : 1);
+    qty.value = sel.value === "kcal" || (sel.value === "w" && v >= 10) ? Math.round(v) : +v.toFixed(sel.value === "serv" || sel.value === "portion" ? 2 : 1);
   }
   sel.dataset.prev = sel.value;
 }
