@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "35";
+window.TARE_FEATURES_BUILD = "36";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -117,6 +117,9 @@ function cleanProfile(raw) {
   const ngoals = cleanNutrientGoals(x.ngoals); if (ngoals) out.ngoals = ngoals;
   if (Array.isArray(x.pins)) { const pins = [...new Set(x.pins.filter(k => MICRO_BY_KEY[k]))].slice(0, PIN_MAX); if (pins.length) out.pins = pins; }
   if (x.showConsumed === true) out.showConsumed = true;
+  if (x.netCarbs === true) out.netCarbs = true;
+  if (x.hideWater === true) out.hideWater = true;
+  if (Number(x.waterGoal) >= 500) out.waterGoal = Math.round(safeNumber(x.waterGoal, 500, 10000));
   if (x.checkInDay !== "" && x.checkInDay != null && Number.isInteger(Number(x.checkInDay)) && Number(x.checkInDay) >= 0 && Number(x.checkInDay) <= 6) out.checkInDay = Number(x.checkInDay);
   if (x.theme === "light" || x.theme === "auto") out.theme = x.theme;
   if (Array.isArray(x.planHistory)) out.planHistory = x.planHistory.filter(h => h && (h.from === "0000-00-00" || isDateKey(h.from))).slice(-400).map(h => { const { kcal, p, c, f } = cleanPlan(h); return { from: h.from, kcal, p, c, f, week: safeWeek(h.week) || null }; });
@@ -521,6 +524,7 @@ function cleanDayExtras(v) {
   if (v.period) o.period = true;
   if (typeof v.note === "string" && v.note.trim()) o.note = v.note.slice(0, 1000);
   if (num(v.steps) > 0) o.steps = Math.round(clamp(num(v.steps), 0, 200000));
+  if (num(v.water) > 0) o.water = Math.round(clamp(num(v.water), 0, 20000));
   if (num(v.bf) >= 2) o.bf = +clamp(num(v.bf), 2, 75).toFixed(1);
   if (num(v.vbf) >= 2) o.vbf = Math.round(clamp(num(v.vbf), 2, 75));
   if (v.m && typeof v.m === "object") { const m = {}; for (const [k] of MEASURES) if (num(v.m[k]) > 0) m[k] = clamp(num(v.m[k]), 1, 400); if (Object.keys(m).length) o.m = m; }
@@ -1126,7 +1130,7 @@ function recipeBody() {
   ${recipeImportHTML()}
   <input id="rq" type="search" placeholder="Add an ingredient" aria-label="Add an ingredient" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" value="${esc(r.q)}">
   <div id="rRes">${recipeResults(r)}</div>
-  ${r.items.length ? `<div class="stack" style="gap:6px">${r.items.map((it, i) => `<div class="chooser" style="grid-template-columns:76px minmax(0,1fr) auto"><input aria-label="Amount of ${esc(it.food.name)}" data-ring="${i}" type="text" inputmode="decimal" min="0.05" step="any" value="${it.qty}"><span><b>${esc(it.food.name)}</b><br><small class="muted">${it.food.db ? "× 100 g" : esc(it.food.serv)}</small></span><button type="button" class="iconbtn quiet" data-pro="ringdel" data-i="${i}" aria-label="Remove ${esc(it.food.name)}">${ICONS.close}</button></div>`).join("")}</div><p class="mono muted" id="rTotal" style="margin:0">${recipeTotalText(r)}</p><p class="err" id="rErr" hidden></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-pro="rsave" data-add="1">${r.editingName ? "Save and add 1 serving" : "Save and add 1 serving"}</button><button type="button" class="btn" data-pro="rsave">${r.editingName ? "Save changes" : "Save recipe"}</button></div>` : `<p class="muted" style="margin:0">Search above to add your first ingredient.</p>`}`;
+  ${r.items.length ? `<div class="stack" style="gap:6px">${r.items.map((it, i) => `<div class="chooser" style="grid-template-columns:76px minmax(0,1fr) auto"><input aria-label="Amount of ${esc(it.food.name)}" data-ring="${i}" type="text" inputmode="decimal" min="0.05" step="any" value="${it.qty}"><span><b>${esc(it.food.name)}</b><br><small class="muted">${it.food.db ? "× 100 g" : esc(it.food.serv)}</small></span><button type="button" class="iconbtn quiet" data-pro="ringdel" data-i="${i}" aria-label="Remove ${esc(it.food.name)}">${ICONS.close}</button></div>`).join("")}</div><p class="mono muted" id="rTotal" style="margin:0">${recipeTotalText(r)}</p><p class="err" id="rErr" hidden></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-pro="rsave" data-add="1">Save and add 1 serving</button><button type="button" class="btn" data-pro="rsave">${r.editingName ? "Save changes" : "Save recipe"}</button></div>` : `<p class="muted" style="margin:0">Search above to add your first ingredient.</p>`}`;
 }
 function saveRecipe(addIt) {
   const r = M.recipe, name = String(r.name).trim(), s = num(r.servings), err = $("#rErr");
@@ -1189,7 +1193,7 @@ function refreshFormMicros() {
   setMicroPanel("#formMicro", scaledMicros(currentFormMicros()), q);
 }
 function mountFormMicros() {
-  if (!$("#sserv") && !$("#editTotal") && !M?.prefill) return;
+  if (!$("#sserv") && !$("#editTotal")) return;
   if (!$("#formMicro")) {
     const before = $("#scanWarn") || $("#editTotal") || $("[data-form=custom] .full:last-child");
     if (!before) return;
@@ -1334,8 +1338,8 @@ function dayChip(d) {
   const g = dayPlan(d), kcal = totals(d).kcal, r = 13, len = 2 * Math.PI * r, pct = g.kcal ? Math.min(1, kcal / g.kcal) : kcal > 0 ? 1 : 0, over = g.kcal && kcal > g.kcal * 1.05, date = parse(d), future = d > lastDay();
   return `<button class="daychip" data-pro="goday" data-d="${d}" ${d === cursor ? 'aria-current="date"' : ""} ${future ? "disabled" : ""} aria-label="${esc(date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}"><span>${DAY_NAMES[date.getDay()].slice(0, 1)}</span><span class="daywrap"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="${r}" fill="none" stroke="var(--raised)" stroke-width="3"/>${pct ? `<circle cx="16" cy="16" r="${r}" fill="none" stroke="var(${over ? "--bad" : "--ink"})" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct * len).toFixed(1)} ${len.toFixed(1)}"/>` : ""}</svg><b>${date.getDate()}</b></span></button>`;
 }
-function macroColumn(name, value, goal, color) {
-  const pct = goal ? clamp(value / goal * 100, 0, 100) : 0, consumed = !!S.profile?.showConsumed;
+function macroColumn(name, value, goal, color, forceConsumed = false) {
+  const pct = goal ? clamp(value / goal * 100, 0, 100) : 0, consumed = forceConsumed || !!S.profile?.showConsumed;
   if (!goal || consumed) return `<div class="macrocol"><span>${name}</span><b>${Math.round(value)}<small>${goal ? ` / ${goal} g` : " g"}</small></b>${goal ? `<div class="bar"><i style="width:${pct}%;background:var(${color})"></i></div>` : ""}</div>`;
   const rem = goal - value;
   return `<div class="macrocol"><span>${name}</span><b>${Math.round(Math.abs(rem))}<small>${rem >= 0 ? " g left" : " g over"}</small></b><div class="bar"><i style="width:${pct}%;background:var(${color})"></i></div></div>`;
@@ -1363,7 +1367,7 @@ function weighCard(x, hasWeight) {
   return `<section class="card weighcard"><form class="weigh" data-form="weight"><div><b>Weight</b><span>${hasWeight ? `Trend ${toUser(latestTrend(cursor)).toFixed(1)} ${unit()}` : `Log in ${unit()}`}</span></div><input id="w" name="w" type="number" inputmode="decimal" step="any" min="20" max="1000" aria-label="Weight in ${unit()}" value="${x.w ? toUser(x.w).toFixed(1) : ""}" placeholder="0.0"><button class="btn small">Save</button></form>${dayStatsForm(x)}</section>`;
 }
 /* Log dashboard cards: their order is yours to set under Plan > Log layout. */
-const LOG_CARDS = [["weight", "Weight"], ["fasting", "Fasting timer"], ["micros", "Micronutrients"], ["note", "Day note"]];
+const LOG_CARDS = [["weight", "Weight"], ["water", "Water"], ["fasting", "Fasting timer"], ["micros", "Micronutrients"], ["note", "Day note"]];
 function cardOrder() {
   const own = (S.profile?.cards || []).filter(k => LOG_CARDS.some(c => c[0] === k));
   return [...own, ...LOG_CARDS.map(c => c[0]).filter(k => !own.includes(k))];
@@ -1382,26 +1386,29 @@ function dayNoteCard(x) {
   const text = x.note || "", open = !!text || noteOpen === cursor;
   return `<section class="card notecard">${open ? `<label class="stack" style="gap:6px"><b>Day note</b><textarea id="dayNote" rows="3" maxlength="1000" placeholder="Sleep, training, travel, how you felt">${esc(text)}</textarea></label>` : `<button type="button" class="link" data-pro="noteopen">Add a note for this day</button>`}</section>`;
 }
-let noteOpen = "";
+let noteOpen = "", heroTab = "day";
 function logLayoutCard() {
-  const theme = S.profile?.theme || "dark";
-  return `<section class="card stack"><h2>Log layout</h2><label>Food log<select id="logStyle">${opt("meals", "By meal", logStyle())}${opt("list", "One list", logStyle())}${opt("hours", "Timeline by hour", logStyle())}</select></label><p class="muted" style="margin:0;font-size:13px">One list and the timeline hide Breakfast, Lunch, Dinner, and Snacks. The timeline groups foods by the hour you ate them. Switch back anytime and your foods are still sorted by meal.</p><label>Appearance<select id="themeMode">${opt("dark", "Dark", theme)}${opt("light", "Light", theme)}${opt("auto", "Match device", theme)}</select></label><label style="display:flex;align-items:center;gap:10px"><input id="showFasting" type="checkbox" ${fastingOn() ? "checked" : ""}>Show the fasting timer on Log</label>${cardOrderHTML()}</section>`;
+  const theme = S.profile?.theme || "dark", metric = unit() === "kg", wg = metric ? waterGoalMl() : Math.round(waterGoalMl() / 29.5735);
+  return `<section class="card stack"><h2>Log layout</h2><label>Food log<select id="logStyle">${opt("meals", "By meal", logStyle())}${opt("list", "One list", logStyle())}${opt("hours", "Timeline by hour", logStyle())}</select></label><p class="muted" style="margin:0;font-size:13px">One list and the timeline hide Breakfast, Lunch, Dinner, and Snacks. The timeline groups foods by the hour you ate them. Switch back anytime and your foods are still sorted by meal.</p><label>Appearance<select id="themeMode">${opt("dark", "Dark", theme)}${opt("light", "Light", theme)}${opt("auto", "Match device", theme)}</select></label><label style="display:flex;align-items:center;gap:10px"><input id="netCarbs" type="checkbox" ${S.profile?.netCarbs ? "checked" : ""}>Show net carbs (carbs minus fiber)</label><label style="display:flex;align-items:center;gap:10px"><input id="showWater" type="checkbox" ${waterOn() ? "checked" : ""}>Show the water tracker on Log</label><label id="waterGoalRow" ${waterOn() ? "" : "hidden"}>Daily water goal (${metric ? "ml" : "oz"})<input id="waterGoal" type="number" inputmode="numeric" min="${metric ? 500 : 17}" max="${metric ? 10000 : 338}" step="any" value="${wg}"></label><label style="display:flex;align-items:center;gap:10px"><input id="showFasting" type="checkbox" ${fastingOn() ? "checked" : ""}>Show the fasting timer on Log</label>${cardOrderHTML()}</section>`;
 }
 function logView() {
   const t = totals(cursor), g = dayPlan(cursor), left = g.kcal - t.kcal, x = peek(cursor), canCopy = !x.foods.length && peek(add(cursor, -1)).foods.length;
   const weekStart = add(cursor, -parse(cursor).getDay()), week = Array.from({ length: 7 }, (_, i) => add(weekStart, i));
   const r = 52, len = 2 * Math.PI * r, pct = g.kcal ? Math.min(1, t.kcal / g.kcal) : 0, hasWeight = weights(cursor).length > 0;
   const tools = dayTools(canCopy), planned = cursor > today(), consumed = !!S.profile?.showConsumed;
-  return `${dateHeader(7, "week")}
-  <div class="weekstrip">${week.map(dayChip).join("")}</div>
-  ${planned ? `<p class="notice plannote">Planning ahead. Foods you add here count toward this day when it arrives, and stay out of your averages and expenditure estimate until then.</p>` : ""}
-  <div class="dash"><div class="dash-side"><section class="card hero" aria-label="Daily totals">
+  const fiber = x.foods.reduce((a, e) => a + num(e.n?.fiber), 0), useNet = !!S.profile?.netCarbs, carbVal = useNet ? Math.max(0, t.c - fiber) : t.c;
+  const tab = heroTab === "balance" && coachingOff() ? "day" : heroTab;
+  const heroTabs = `<div class="seg herotabs" role="group" aria-label="Summary view">${[["day", cursor === today() ? "Today" : "Day"], ["week", "Week"], ...(coachingOff() ? [] : [["balance", "Balance"]])].map(([k, l]) => `<button type="button" data-pro="herotab" data-t="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
+  const heroBody = tab === "week" ? weekHeroHTML(week) : tab === "balance" ? balanceHeroHTML() : `
     <div class="herobar">${g.kcal ? `<button class="btn small" data-pro="toggleconsumed" aria-pressed="${consumed}">${consumed ? "Consumed" : "Remaining"}</button>` : "<span></span>"}<button class="btn small herogoals" data-pro="goals">${g.kcal ? "Edit goals" : "Set goals"}</button></div>
     <div class="ringbox"><svg viewBox="0 0 120 120" role="img" aria-label="${fmt(t.kcal)} calories eaten"><circle class="ringtrack" cx="60" cy="60" r="${r}"/>${pct ? `<circle class="ringfill ${left < 0 ? "over" : ""}" cx="60" cy="60" r="${r}" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - pct)).toFixed(1)}"/>` : ""}</svg><div class="ringtext"><b>${fmt(g.kcal && !consumed ? Math.abs(left) : t.kcal)}</b><span>${!g.kcal ? "calories eaten" : consumed ? `of ${fmt(g.kcal)} kcal` : left >= 0 ? "calories left" : "calories over"}</span></div></div>
     ${g.kcal ? `<div class="calstats"><div><b>${fmt(t.kcal)}</b><span>Eaten</span></div><div><b>${fmt(g.kcal)}</b><span>${esc(dayLabel(cursor))}</span></div></div>${g.rolled ? `<p class="rollnote">${g.rolled > 0 ? `Includes ${fmt(g.rolled)} kcal left over` : `${fmt(-g.rolled)} kcal less, for extra eaten`} earlier this week</p>` : ""}` : ""}
-    <div class="macros">${macroColumn("Protein", t.p, g.p, "--protein")}${macroColumn("Carbs", t.c, g.c, "--carbs")}${macroColumn("Fat", t.f, g.f, "--fat")}</div>${pinned().length ? `<div class="macros pins">${pinnedColumns(x.foods)}</div>` : ""}
-  </section>
-  ${cardOrder().map(k => k === "weight" ? (planned ? "" : weighCard(x, hasWeight)) : k === "fasting" ? (fastingOn() && !planned ? fastCard() : "") : k === "micros" ? microsCard(x) : dayNoteCard(x)).join("")}</div>
+    <div class="macros">${macroColumn("Protein", t.p, g.p, "--protein")}${macroColumn(useNet ? "Net carbs" : "Carbs", carbVal, g.c, "--carbs")}${macroColumn("Fat", t.f, g.f, "--fat")}</div>${pinned().length ? `<div class="macros pins">${pinnedColumns(x.foods)}</div>` : ""}`;
+  return `${dateHeader(7, "week")}
+  <div class="weekstrip">${week.map(dayChip).join("")}</div>
+  ${planned ? `<p class="notice plannote">Planning ahead. Foods you add here count toward this day when it arrives, and stay out of your averages and expenditure estimate until then.</p>` : ""}
+  <div class="dash"><div class="dash-side"><section class="card hero" aria-label="Daily totals">${heroTabs}${heroBody}</section>
+  ${cardOrder().map(k => k === "weight" ? (planned ? "" : weighCard(x, hasWeight)) : k === "water" ? (waterOn() && !planned ? waterCard(x) : "") : k === "fasting" ? (fastingOn() && !planned ? fastCard() : "") : k === "micros" ? microsCard(x) : dayNoteCard(x)).join("")}</div>
   <div class="dash-log">${tools ? `<div class="daytools">${tools}</div>` : ""}
   ${mealsOff() ? flatFoodCard(x) : MEALS.map(m => {
     const es = x.foods.filter(e => e.meal === m), sum = k => es.reduce((a, e) => a + e[k], 0);
@@ -1702,6 +1709,9 @@ document.addEventListener("click", ev => {
   if (a === "pdpreset") selectPasteDates(b.dataset.preset);
   if (a === "checkinapply") { S.profile.plan = targets(); touch(); $("#dlg").close(); render(); setSave("Weekly check-in targets applied"); }
   if (a === "checkinskip") { S.profile.plan = { ...S.profile.plan, setOn: today() }; touch(); $("#dlg").close(); render(); setSave("Kept current targets for this week"); }
+  if (a === "herotab") { heroTab = b.dataset.t; render(); }
+  if (a === "wateradd") addWater(+b.dataset.ml);
+  if (a === "waterclear") { delete day(cursor).water; touch(cursor); render(); }
 });
 document.addEventListener("input", ev => {
   const t = ev.target;
@@ -1750,6 +1760,9 @@ document.addEventListener("change", ev => {
   if (t.id === "sbasis") { syncEat(); refreshFormMicros(); }
   if (t.id === "logStyle") { const v = t.value; S.profile.hideMeals = v !== "meals"; if (v === "hours") S.profile.timeline = true; else delete S.profile.timeline; touch(); }
   if (t.id === "themeMode") { if (t.value === "dark") delete S.profile.theme; else S.profile.theme = t.value; touch(); applyTheme(); }
+  if (t.id === "netCarbs") { if (t.checked) S.profile.netCarbs = true; else delete S.profile.netCarbs; touch(); }
+  if (t.id === "showWater") { if (t.checked) delete S.profile.hideWater; else S.profile.hideWater = true; const row = $("#waterGoalRow"); if (row) row.hidden = !t.checked; touch(); }
+  if (t.id === "waterGoal") { const v = num(t.value), ml = Math.round(unit() === "kg" ? v : v * 29.5735); if (ml >= 500 && ml <= 10000) { S.profile.waterGoal = ml; touch(); } }
   if (t.id === "coachSwitch") syncCoachFields();
   if (t.id === "goal") { syncRateRow(); if (!$("#rateRow").hidden && !$("#rateAmt").value) $("#rateAmt").focus(); }
   if (t.id === "useTargets") { const row = $("#trackTargetRow"); row.hidden = !t.checked; row.querySelectorAll("input").forEach(i => { i.disabled = !t.checked; }); const roll = $("#trackRollRow"); if (roll) roll.hidden = !t.checked; }
@@ -1773,6 +1786,7 @@ document.addEventListener("submit", ev => {
   const f = ev.target, t = f.dataset.form, d = new FormData(f);
   if (t === "ngoals") { saveNutrientGoals(f); return; }
   if (t === "pastedates") { applyPasteDates(f); return; }
+  if (t === "waterform") { const v = num(d.get("wamt")), ml = unit() === "kg" ? v : v * 29.5735; if (ml > 0) addWater(ml); return; }
   if (t === "daystats") { const x = day(cursor), st = num(d.get("steps")), bf = num(d.get("bf")); if (st > 0) x.steps = Math.round(clamp(st, 0, 200000)); else delete x.steps; if (bf >= 2 && bf <= 75) x.bf = +bf.toFixed(1); else delete x.bf; touch(cursor); render(); setSave("Saved steps and body fat"); }
   if (t === "vbf") { const x = day(cursor), v = num(d.get("vbf")); if (v > 0) x.vbf = v; else delete x.vbf; touch(cursor); render(); setSave(v > 0 ? "Visual body fat saved" : "Visual body fat cleared"); }
   if (t === "coach") {
@@ -1890,7 +1904,7 @@ async function saveCsv(name, rows) {
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e?.name === "AbortError") return; }
   const url = URL.createObjectURL(file), a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-const loggedDays = () => Object.keys(S.days).filter(d => { const x = peek(d); return x.foods.length || x.w || x.steps || x.bf || x.vbf || x.note || x.period || (x.m && Object.keys(x.m).length); }).sort();
+const loggedDays = () => Object.keys(S.days).filter(d => { const x = peek(d); return x.foods.length || x.w || x.steps || x.water || x.bf || x.vbf || x.note || x.period || (x.m && Object.keys(x.m).length); }).sort();
 function exportFoodsCsv() {
   const rows = [["Date", "Time", "Meal", "Food", "Serving", "Servings", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", ...MICROS.map(m => `${m.label} (${m.u})`)]];
   for (const d of loggedDays()) {
@@ -1900,10 +1914,10 @@ function exportFoodsCsv() {
   saveCsv(`tare-food-log-${today()}.csv`, rows);
 }
 function exportDaysCsv() {
-  const T = trendMap(), u = unit(), rows = [["Date", `Weight (${u})`, `Trend weight (${u})`, "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Calorie target", "Protein target (g)", "Carb target (g)", "Fat target (g)", "Foods logged", "Left out of estimate", ...MEASURES.map(([, l]) => `${l} (${lenUnit()})`), "Period", "Steps", "Body fat (scale %)", "Body fat (visual %)", "Note"]];
+  const T = trendMap(), u = unit(), wu = u === "kg" ? "ml" : "oz", rows = [["Date", `Weight (${u})`, `Trend weight (${u})`, "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Calorie target", "Protein target (g)", "Carb target (g)", "Fat target (g)", "Foods logged", "Left out of estimate", ...MEASURES.map(([, l]) => `${l} (${lenUnit()})`), "Period", "Steps", `Water (${wu})`, "Body fat (scale %)", "Body fat (visual %)", "Note"]];
   for (const d of loggedDays()) {
     const x = peek(d), t = totals(d), g = dayPlan(d);
-    rows.push([d, x.w ? toUser(x.w) : "", T[d] ? toUser(T[d]) : "", x.foods.length ? t.kcal : "", x.foods.length ? t.p : "", x.foods.length ? t.c : "", x.foods.length ? t.f : "", g.kcal || "", g.kcal ? g.p : "", g.kcal ? g.c : "", g.kcal ? g.f : "", x.foods.length, x.skip ? "yes" : "", ...MEASURES.map(([k]) => x.m?.[k] ? lenUser(x.m[k]) : ""), x.period ? "yes" : "", x.steps || "", x.bf || "", x.vbf || "", x.note || ""]);
+    rows.push([d, x.w ? toUser(x.w) : "", T[d] ? toUser(T[d]) : "", x.foods.length ? t.kcal : "", x.foods.length ? t.p : "", x.foods.length ? t.c : "", x.foods.length ? t.f : "", g.kcal || "", g.kcal ? g.p : "", g.kcal ? g.c : "", g.kcal ? g.f : "", x.foods.length, x.skip ? "yes" : "", ...MEASURES.map(([k]) => x.m?.[k] ? lenUser(x.m[k]) : ""), x.period ? "yes" : "", x.steps || "", x.water ? (u === "kg" ? x.water : +(x.water / 29.5735).toFixed(1)) : "", x.bf || "", x.vbf || "", x.note || ""]);
   }
   saveCsv(`tare-daily-totals-${today()}.csv`, rows);
 }
@@ -2555,4 +2569,73 @@ function applyTheme() {
 }
 if (typeof matchMedia === "function") {
   try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (S.profile?.theme === "auto") applyTheme(); }); } catch (e) {}
+}
+
+/* Custom food micronutrient entry */
+const CUSTOM_MICROS = ["fiber", "sugar", "addsugar", "satfat", "sodium", "chol", "potassium", "calcium", "iron", "vitd"];
+function customMicroFields() {
+  const pre = M?.prefill?.n || {}, count = CUSTOM_MICROS.filter(k => pre[k] != null).length;
+  const fields = CUSTOM_MICROS.map(k => {
+    const m = MICRO_BY_KEY[k], v = pre[k] != null ? +Number(pre[k]).toFixed(2) : "";
+    return `<label class="half">${esc(m.label)} (${esc(m.u)})<input name="n-${k}" type="number" min="0" max="100000" step="any" inputmode="decimal" value="${v}"></label>`;
+  }).join("");
+  return `<details class="micropanel full" id="customMicros"><summary>Micronutrients <span>${count ? `${count} filled` : "optional"}</span></summary><div class="form" style="padding-bottom:12px">${fields}</div></details>`;
+}
+function readCustomMicros(d, baseN) {
+  const out = baseN ? { ...scaledMicros(baseN) } : {};
+  for (const k of CUSTOM_MICROS) {
+    const raw = d.get("n-" + k);
+    if (raw == null) continue;
+    if (String(raw).trim() === "") delete out[k];
+    else { const v = num(raw); if (v >= 0) out[k] = +clamp(v, 0, 100000).toFixed(2); }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/* Standalone water tracking */
+const waterOn = () => !!S.profile && S.profile.hideWater !== true;
+const waterGoalMl = () => Number(S.profile?.waterGoal) >= 500 ? Number(S.profile.waterGoal) : 2500;
+function waterCard(x) {
+  const ml = num(x.water), goal = waterGoalMl(), metric = unit() === "kg", pct = clamp(ml / goal * 100, 0, 100);
+  const shown = metric ? `${fmt(ml)} / ${fmt(goal)} ml` : `${Math.round(ml / 29.5735)} / ${Math.round(goal / 29.5735)} oz`;
+  const btns = metric ? [[250, "+250 ml"], [500, "+500 ml"]] : [[237, "+8 oz"], [473, "+16 oz"]];
+  return `<section class="card watercard"><div class="mealtitle"><div><h2>Water</h2><p>${esc(shown)}</p></div>${ml > 0 ? `<button type="button" class="link" data-pro="waterclear">Clear</button>` : ""}</div>
+  <div class="bar"><i style="width:${pct}%;background:var(--accent)"></i></div>
+  <div class="waterrow"><div class="btnrow">${btns.map(([v, l]) => `<button type="button" class="btn small" data-pro="wateradd" data-ml="${v}">${l}</button>`).join("")}</div>
+  <form class="waterform" data-form="waterform"><input name="wamt" type="number" inputmode="decimal" min="1" max="${metric ? 5000 : 170}" step="any" placeholder="${metric ? "ml" : "oz"}" aria-label="Add water in ${metric ? "ml" : "oz"}"><button class="btn small">Add</button></form></div></section>`;
+}
+function addWater(ml) {
+  const x = day(cursor);
+  x.water = Math.round(clamp(num(x.water) + ml, 0, 20000));
+  touch(cursor);
+  render();
+}
+
+/* Weekly nutrition and 28-day energy balance hero views */
+function weekHeroHTML(week) {
+  const days = week.map(d => ({ d, t: totals(d), g: dayPlan(d), logged: peek(d).foods.length > 0 }));
+  const logged = days.filter(x => x.logged), useNet = !!S.profile?.netCarbs;
+  const eatenKcal = days.reduce((a, x) => a + x.t.kcal, 0), goalKcal = days.reduce((a, x) => a + x.g.kcal, 0);
+  const mx = Math.max(1, ...days.map(x => Math.max(x.t.kcal, x.g.kcal)));
+  const avg = k => logged.length ? logged.reduce((a, x) => a + x.t[k], 0) / logged.length : 0;
+  const avgFiber = logged.length ? logged.reduce((a, x) => a + peek(x.d).foods.reduce((s, e) => s + num(e.n?.fiber), 0), 0) / logged.length : 0;
+  const avgGoal = k => days.reduce((a, x) => a + x.g[k], 0) / 7;
+  const bars = days.map(x => {
+    const h = x.t.kcal ? Math.max(6, Math.round(x.t.kcal / mx * 100)) : 0, gh = x.g.kcal ? Math.round(x.g.kcal / mx * 100) : 0;
+    const over = x.g.kcal && x.t.kcal > x.g.kcal * 1.05;
+    return `<div class="wkbar ${x.d === cursor ? "cur" : ""}"><div class="wkcol">${gh ? `<span class="wkgoal" style="bottom:${gh}%"></span>` : ""}${h ? `<i style="height:${h}%;background:var(${over ? "--bad" : "--ink"})"></i>` : ""}</div><span>${DAY_NAMES[parse(x.d).getDay()].slice(0, 1)}</span></div>`;
+  }).join("");
+  return `<div class="herosum"><div class="calstats"><div><b>${fmt(logged.length ? avg("kcal") : 0)}</b><span>Avg kcal (${logged.length}d)</span></div><div><b>${goalKcal ? fmt(goalKcal / 7) : "–"}</b><span>Avg target</span></div></div>
+  <div class="wkbars" aria-label="Weekly daily calories">${bars}</div>
+  ${goalKcal ? `<p class="rollnote">Week total: ${fmt(eatenKcal)} of ${fmt(goalKcal)} kcal (${signed(eatenKcal - goalKcal, 0)})</p>` : ""}
+  <div class="macros">${macroColumn("Avg P", avg("p"), Math.round(avgGoal("p")), "--protein", true)}${macroColumn(useNet ? "Avg Net C" : "Avg C", useNet ? Math.max(0, avg("c") - avgFiber) : avg("c"), Math.round(avgGoal("c")), "--carbs", true)}${macroColumn("Avg F", avg("f"), Math.round(avgGoal("f")), "--fat", true)}</div></div>`;
+}
+function balanceHeroHTML() {
+  const e = estimate();
+  if (!e.n) return `<p class="muted" style="margin:6px 0 0;text-align:center">Log food to see your 28-day energy balance.</p>`;
+  const diff = e.avg - e.tdee, wkProj = diff * 7 / KCAL_PER_KG;
+  const label = Math.abs(diff) < 50 ? "near maintenance" : diff < 0 ? "kcal/day deficit" : "kcal/day surplus";
+  return `<div class="herosum"><div class="balhead"><b>${signed(diff, 0)}</b><span>${label}</span></div>
+  <div class="calstats"><div><b>${fmt(e.avg)}</b><span>Avg intake (${e.n}d)</span></div><div><b>${fmt(e.tdee)}</b><span>Expenditure</span></div></div>
+  <p class="rollnote">Expected change: ${signed(toUser(wkProj), 2)} ${unit()}/wk${e.conf ? ` · Trend: ${signed(toUser(e.rate * 7), 2)} ${unit()}/wk` : ""}</p></div>`;
 }

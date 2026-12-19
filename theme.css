@@ -628,5 +628,28 @@ html[data-theme="light"] .edgebtn:not(:disabled):active { background: rgba(232, 
 html[data-theme="light"] .notice .btn { background: #734b00; border-color: #734b00; color: #ffffff; }
 html[data-theme="light"] .btn.danger { background: rgba(198, 40, 40, .1); }
 html[data-theme="light"] .result mark { background: rgba(18, 22, 26, .12); }
+html[data-theme="light"] dialog::backdrop { background: rgba(18, 22, 26, .42); }
 html[data-theme="light"][data-rail] nav button[aria-current="page"] { background: rgba(18, 22, 26, .08); }
+
+/* Hero view switcher (Today / Week / Balance) */
+.herotabs { justify-self: stretch; }
+.herotabs button { padding: 5px 8px; font-size: 12px; }
+.herosum { display: grid; gap: 14px; }
+.wkbars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; padding-top: 6px; }
+.wkbar { display: grid; gap: 5px; justify-items: center; }
+.wkbar > span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.wkbar.cur > span { color: var(--ink); font-weight: 750; }
+.wkcol { position: relative; width: 100%; max-width: 24px; height: 68px; border-radius: 6px; background: var(--raised); overflow: hidden; display: flex; align-items: flex-end; }
+.wkcol i { display: block; width: 100%; border-radius: 6px 6px 0 0; }
+.wkgoal { position: absolute; left: 0; right: 0; height: 2px; background: var(--faint); opacity: .75; }
+.balhead { text-align: center; padding-block: 4px; }
+.balhead b { display: block; font: 800 40px/1 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.balhead span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+
+/* Water tracker card */
+.watercard { display: grid; gap: 10px; padding: 14px 16px; }
+.waterrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.waterform { display: flex; gap: 6px; align-items: center; }
+.waterform input { width: 82px; min-height: 36px; padding: 6px 10px; text-align: right; }
+
 
