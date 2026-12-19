@@ -149,7 +149,7 @@ dialog::before{content:"";position:absolute;inset:0 0 auto;height:var(--safe-top
 <dialog id="dlg" aria-label="Add food"></dialog>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 
-<script>window.TARE_BUILD="37";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
+<script>window.TARE_BUILD="38";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
 <script src="features.js"></script>
 <script>if(window.TARE_FEATURES_BUILD!==window.TARE_BUILD)window.repairTareBuild();else try{sessionStorage.removeItem("tare-build-repair")}catch(e){}</script>
 <script>
@@ -270,8 +270,8 @@ let S={demo:true,profile:null,days:{},custom:[]},view="log",range=42,M=null,conf
 const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // Amounts can be typed as decimals with a point or comma, or as fractions: 1/2, 1 1/2, ½, 1½.
-const FRACS={"¼":.25,"½":.5,"¾":.75,"⅓":1/3,"⅔":2/3,"⅛":.125};
-function parseAmount(v){const s=String(v).trim();let m=s.match(/^(\d+(?:[.,]\d+)?)?\s*([¼½¾⅓⅔⅛])$/);if(m)return(m[1]?Number(m[1].replace(",",".")):0)+FRACS[m[2]];m=s.match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/);if(m&&+m[3])return(m[1]?+m[1]:0)+m[2]/m[3];m=s.match(/^\d*,\d+$/);if(m)return Number(s.replace(",","."));return NaN}
+const FRACS={"¼":.25,"½":.5,"¾":.75,"⅓":1/3,"⅔":2/3,"⅛":.125,"⅜":.375,"⅝":.625,"⅞":.875};
+function parseAmount(v){const s=String(v).trim();let m=s.match(/^(\d+(?:[.,]\d+)?)?\s*([¼½¾⅓⅔⅛⅜⅝⅞])$/);if(m)return(m[1]?Number(m[1].replace(",",".")):0)+FRACS[m[2]];m=s.match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/);if(m&&+m[3])return(m[1]?+m[1]:0)+m[2]/m[3];m=s.match(/^\d*,\d+$/);if(m)return Number(s.replace(",","."));return NaN}
 const num=(v,d=0)=>{if(v==null||(typeof v==="string"&&!v.trim()))return d;const n=Number(v);if(Number.isFinite(n))return n;if(typeof v==="string"){const a=parseAmount(v);if(Number.isFinite(a))return a}return d};
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const fmt=n=>Math.round(n).toLocaleString();
@@ -376,7 +376,7 @@ function drawCharts(){const dates=chartDates(),W=Math.max(280,$("#c1").clientWid
   if(!all.length)$("#c1").innerHTML=`<p class="muted">Add a weigh-in to start this chart.</p>`;else{let a=Math.min(...all),b=Math.max(...all),pad=Math.max(.5,(b-a)*.12);a-=pad;b+=pad;const y=scale(a,b,H-28,10),path=tr.map((v,i)=>v==null?"":`${tr[i-1]==null?"M":"L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");let dots="";ws.forEach((v,i)=>{if(v!=null)dots+=`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.4" fill="var(--muted)" opacity=".65"/>`});const li=tr.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
     $("#c1").innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scale weight and trend weight over time">${frame(W,H,dates,ticks(a,b),x,y,v=>v.toFixed(Math.abs(b-a)<5?1:0))}<line class="guide" y1="8" y2="${H-26}" stroke="var(--muted)" opacity="0"/>${dots}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><circle cx="${x(li)}" cy="${y(tr[li])}" r="4.5" fill="var(--accent)"/></svg>`;
     wire("#c1","#r1",dates,x,i=>`${short(dates[i])}: ${ws[i]==null?"scale not logged":`scale ${ws[i].toFixed(1)} ${unit()}`}, ${tr[i]==null?"no trend yet":`trend ${tr[i].toFixed(1)} ${unit()}`}`)}
-  const intake=dates.map(d=>totals(d).kcal),exp=coachingOff()?[]:dates.map(d=>estimate(d,T).tdee),mx=Math.max(1,...intake,...exp)*1.1,y2=scale(0,mx,H-28,10),bw=Math.max(1.5,(x(1)-x(0))*.62||8),bars=intake.map((v,i)=>v?`<rect x="${(x(i)-bw/2).toFixed(1)}" y="${y2(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H-28-y2(v)).toFixed(1)}" rx="2" fill="var(--bar)"/>`:"").join(""),p2=exp.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)} ${y2(v).toFixed(1)}`).join("");
+  const intake=dates.map(d=>totals(d).kcal),exp=coachingOff()?[]:dates.map(d=>estimate(d,T).tdee),mx=Math.max(1,...intake,...exp)*1.1,y2=scale(0,mx,H-28,10),bw=dates.length>1?Math.min(28,Math.max(1.5,(x(1)-x(0))*.62)):18,bars=intake.map((v,i)=>v?`<rect x="${(x(i)-bw/2).toFixed(1)}" y="${y2(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H-28-y2(v)).toFixed(1)}" rx="2" fill="var(--bar)"/>`:"").join(""),p2=exp.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)} ${y2(v).toFixed(1)}`).join("");
   $("#c2").innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${exp.length?"Daily calories and estimated expenditure":"Daily calories"}">${frame(W,H,dates,ticks(0,mx),x,y2,v=>fmt(v))}${bars}<line class="guide" y1="8" y2="${H-26}" stroke="var(--muted)" opacity="0"/>${exp.length?`<path d="${p2}" fill="none" stroke="var(--protein)" stroke-width="2.5"/>`:""}</svg>`;
   wire("#c2","#r2",dates,x,i=>`${short(dates[i])}: ate ${intake[i]?fmt(intake[i])+" kcal":"not logged"}${exp.length?`, expenditure ${fmt(exp[i])} kcal`:""}`);drawBodyCharts(dates,W,H,x)}
 
