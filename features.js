@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "40";
+window.TARE_FEATURES_BUILD = "41";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -118,6 +118,7 @@ function cleanProfile(raw) {
   if (Array.isArray(x.pins)) { const pins = [...new Set(x.pins.filter(k => MICRO_BY_KEY[k]))].slice(0, PIN_MAX); if (pins.length) out.pins = pins; }
   if (x.showConsumed === true) out.showConsumed = true;
   if (x.netCarbs === true) out.netCarbs = true;
+  if (x.amtUnit === "oz" || x.amtUnit === "serv") out.amtUnit = x.amtUnit;
   if (x.hideWater === true) out.hideWater = true;
   if (Number(x.waterGoal) >= 500) out.waterGoal = Math.round(safeNumber(x.waterGoal, 500, 10000));
   if (x.checkInDay !== "" && x.checkInDay != null && Number.isInteger(Number(x.checkInDay)) && Number(x.checkInDay) >= 0 && Number(x.checkInDay) <= 6) out.checkInDay = Number(x.checkInDay);
@@ -714,8 +715,9 @@ function searchFoodDb(q) {
   return found.sort((a, b) => b.score - a.score).slice(0, 40);
 }
 function dbChooserHTML(f) {
-  const usual = usualAmount(f);
-  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${usual ? Math.round(usual) : 100}"></label><label>Unit<select id="qtyUnit" data-prev="g"><option value="g">grams</option><option value="oz">ounces</option>${f.portion && f.portionGrams ? `<option value="portion">${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${foodManageLinks(f)}<div id="microInfo"></div>`;
+  const grams = usualAmount(f), pref = amtUnit(), hasPortion = !!(f.portion && f.portionGrams), u = pref === "oz" ? "oz" : pref === "serv" && hasPortion ? "portion" : "g";
+  const amount = u === "portion" ? +(grams ? grams / f.portionGrams : 1).toFixed(2) : u === "oz" ? +((grams || 100) / SERVING_UNITS.oz).toFixed(1) : Math.round(grams || 100);
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${amount}"></label><label>Unit<select id="qtyUnit" data-prev="${u}">${opt("g", "grams", u)}${opt("oz", "ounces", u)}${hasPortion ? `<option value="portion" ${u === "portion" ? "selected" : ""}>${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${foodManageLinks(f)}<div id="microInfo"></div>`;
 }
 function dbGrams() {
   const amount = num($("#qty")?.value), unitName = $("#qtyUnit")?.value;
@@ -856,6 +858,7 @@ function resolveSel() {
   }
   const q = +selServings().toFixed(3);
   if (!(q > 0)) return null;
+  if (untouchedServings() != null) return { f, q };
   const u = $("#qtyUnit")?.value || "serv", a = num($("#qty")?.value);
   if (u === "w" || u === "oz" || u === "portion") {
     const sw = servingWeight(f), db = dbPortion(f), shown = +a.toFixed(2);
@@ -1058,7 +1061,7 @@ function initServing() {
   const parsed = parseServing(text.value);
   $("#servAmt").value = parsed ? roundAmount(parsed.amt) : "";
   $("#servAmt").placeholder = parsed ? "Amount" : (text.value || "Amount");
-  $("#servUnit").value = parsed?.unit || "g";
+  $("#servUnit").value = parsed?.unit || (amtUnit() === "oz" ? "oz" : "g");
   const startG = parsed ? parsed.amt * SERVING_UNITS[parsed.unit] : 0;
   servState = { ids, origG: startG, curG: startG, base: null };
   readServingBase();
@@ -1403,7 +1406,7 @@ function dayNoteCard(x) {
 let noteOpen = "", heroTab = "day";
 function logLayoutCard() {
   const theme = S.profile?.theme || "dark", metric = unit() === "kg", wg = metric ? waterGoalMl() : Math.round(waterGoalMl() / 29.5735);
-  return `<section class="card stack"><h2>Log layout</h2><label>Food log<select id="logStyle">${opt("meals", "By meal", logStyle())}${opt("list", "One list", logStyle())}${opt("hours", "Timeline by hour", logStyle())}</select></label><p class="muted" style="margin:0;font-size:13px">One list and the timeline hide Breakfast, Lunch, Dinner, and Snacks. The timeline groups foods by the hour you ate them. Switch back anytime and your foods are still sorted by meal.</p><label>Appearance<select id="themeMode">${opt("dark", "Dark", theme)}${opt("light", "Light", theme)}${opt("auto", "Match device", theme)}</select></label><label style="display:flex;align-items:center;gap:10px"><input id="netCarbs" type="checkbox" ${S.profile?.netCarbs ? "checked" : ""}>Show net carbs (carbs minus fiber)</label><label style="display:flex;align-items:center;gap:10px"><input id="showWater" type="checkbox" ${waterOn() ? "checked" : ""}>Show the water tracker on Log</label><label id="waterGoalRow" ${waterOn() ? "" : "hidden"}>Daily water goal (${metric ? "ml" : "oz"})<input id="waterGoal" type="number" inputmode="numeric" min="${metric ? 500 : 17}" max="${metric ? 10000 : 338}" step="any" value="${wg}"></label><label style="display:flex;align-items:center;gap:10px"><input id="showFasting" type="checkbox" ${fastingOn() ? "checked" : ""}>Show the fasting timer on Log</label>${cardOrderHTML()}</section>`;
+  return `<section class="card stack"><h2>Log layout</h2><label>Food log<select id="logStyle">${opt("meals", "By meal", logStyle())}${opt("list", "One list", logStyle())}${opt("hours", "Timeline by hour", logStyle())}</select></label><p class="muted" style="margin:0;font-size:13px">One list and the timeline hide Breakfast, Lunch, Dinner, and Snacks. The timeline groups foods by the hour you ate them. Switch back anytime and your foods are still sorted by meal.</p><label>Default food unit<select id="amtUnit">${opt("g", "Grams (ml for drinks)", amtUnit())}${opt("oz", "Ounces", amtUnit())}${opt("serv", "Servings", amtUnit())}</select></label><p class="muted" style="margin:0;font-size:13px">The unit selected when you pick a food in search. Foods without a known weight open in servings, and you can still change the unit for any food.</p><label>Appearance<select id="themeMode">${opt("dark", "Dark", theme)}${opt("light", "Light", theme)}${opt("auto", "Match device", theme)}</select></label><label style="display:flex;align-items:center;gap:10px"><input id="netCarbs" type="checkbox" ${S.profile?.netCarbs ? "checked" : ""}>Show net carbs (carbs minus fiber)</label><label style="display:flex;align-items:center;gap:10px"><input id="showWater" type="checkbox" ${waterOn() ? "checked" : ""}>Show the water tracker on Log</label><label id="waterGoalRow" ${waterOn() ? "" : "hidden"}>Daily water goal (${metric ? "ml" : "oz"})<input id="waterGoal" type="number" inputmode="numeric" min="${metric ? 500 : 17}" max="${metric ? 10000 : 338}" step="any" value="${wg}"></label><label style="display:flex;align-items:center;gap:10px"><input id="showFasting" type="checkbox" ${fastingOn() ? "checked" : ""}>Show the fasting timer on Log</label>${cardOrderHTML()}</section>`;
 }
 function logView() {
   const t = totals(cursor), g = dayPlan(cursor), left = g.kcal - t.kcal, x = peek(cursor), canCopy = !x.foods.length && peek(add(cursor, -1)).foods.length;
@@ -1774,6 +1777,7 @@ document.addEventListener("change", ev => {
   if (t.id === "sbasis") { syncEat(); refreshFormMicros(); }
   if (t.id === "logStyle") { const v = t.value; S.profile.hideMeals = v !== "meals"; if (v === "hours") S.profile.timeline = true; else delete S.profile.timeline; touch(); }
   if (t.id === "themeMode") { if (t.value === "dark") delete S.profile.theme; else S.profile.theme = t.value; touch(); applyTheme(); }
+  if (t.id === "amtUnit") { if (t.value === "g") delete S.profile.amtUnit; else S.profile.amtUnit = t.value; touch(); }
   if (t.id === "netCarbs") { if (t.checked) S.profile.netCarbs = true; else delete S.profile.netCarbs; touch(); }
   if (t.id === "showWater") { if (t.checked) delete S.profile.hideWater; else S.profile.hideWater = true; const row = $("#waterGoalRow"); if (row) row.hidden = !t.checked; touch(); }
   if (t.id === "waterGoal") { const metric = unit() === "kg", v = num(t.value), ml = Math.round(clamp(metric ? v : v * 29.5735, 500, 10000)); if (v > 0) { S.profile.waterGoal = ml; touch(); } t.value = metric ? waterGoalMl() : Math.round(waterGoalMl() / 29.5735); }
@@ -2344,16 +2348,22 @@ function ingredientFoods(recipe, servings) {
   }).filter(x => x.qty > 0);
 }
 function explodeRecipe() {
-  const r = M.sel?.items?.length ? M.sel : savedRecipe(M.sel?.name), servings = selServings(); if (!r?.items?.length || !(servings > 0)) return;
+  const r = M.sel?.items?.length ? M.sel : savedRecipe(M.sel?.name), servings = r ? recipeServings(r, M.sel.serv, selServings()) : 0; if (!r?.items?.length || !(servings > 0)) return;
   const parts = ingredientFoods(r, servings);
   parts.forEach(x => addEntry(x.food, x.qty));
   $("#dlg").close(); render(); setSave(`Logged ${parts.length} ingredients from ${r.name}`);
 }
 const savedRecipe = name => S.custom.find(c => c.recipe && c.items?.length && c.name === name);
+// Servings of a recipe in a logged amount, which may be a weight ("300 g") instead of servings. 0 if unknown.
+function recipeServings(r, serv, qty) {
+  if (serv === r.serv || /^1 serving\b/.test(serv)) return qty;
+  const had = parseServing(serv), one = parseServing(r.serv);
+  return had && one && had.unit === one.unit ? qty * had.amt / one.amt : 0;
+}
 function splitLoggedRecipe() {
   if (!editing) return;
   const x = peek(editing.date), e = x.foods.find(f => f.id === editing.id), r = e && savedRecipe(e.name); if (!r) return;
-  const at = x.foods.indexOf(e), parts = ingredientFoods(r, e.qty > 0 ? e.qty : 1).map(p => ({ id: uid(), ...(e.t ? { t: e.t } : {}), name: String(p.food.name).slice(0, 100), serv: String(p.food.serv || "1 serving").slice(0, 50), qty: p.qty, meal: e.meal, kcal: Math.round(p.food.kcal * p.qty), p: +(p.food.p * p.qty).toFixed(1), c: +(p.food.c * p.qty).toFixed(1), f: +(p.food.f * p.qty).toFixed(1), ...(p.food.n ? { n: scaleN(p.food.n, p.qty) } : {}) }));
+  const at = x.foods.indexOf(e), parts = ingredientFoods(r, recipeServings(r, e.serv, e.qty > 0 ? e.qty : 1) || e.qty || 1).map(p => ({ id: uid(), ...(e.t ? { t: e.t } : {}), name: String(p.food.name).slice(0, 100), serv: String(p.food.serv || "1 serving").slice(0, 50), qty: p.qty, meal: e.meal, kcal: Math.round(p.food.kcal * p.qty), p: +(p.food.p * p.qty).toFixed(1), c: +(p.food.c * p.qty).toFixed(1), f: +(p.food.f * p.qty).toFixed(1), ...(p.food.n ? { n: scaleN(p.food.n, p.qty) } : {}) }));
   x.foods.splice(at, 1, ...parts);
   const date = editing.date; editing = null; touch(date); $("#dlg").close(); render(); setSave(`Split ${r.name} into ${parts.length} foods`);
 }
@@ -2361,34 +2371,57 @@ function splitLoggedRecipe() {
 /* Log by calories or macros: enter how much of a nutrient you want and Tare works out the amount */
 const BY_NUTRIENT = [["kcal", "calories"], ["p", "g protein"], ["c", "g carbs"], ["f", "g fat"]];
 const nutrientOptions = (f, per) => BY_NUTRIENT.filter(([k]) => num(f[k]) * per > 0).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+// The unit an amount opens in: "g" (the default), "oz", or "serv".
+const amtUnit = () => ["oz", "serv"].includes(S.profile?.amtUnit) ? S.profile.amtUnit : "g";
+// Typical weights in grams for everyday foods whose serving is a count or a cup, from USDA portions.
+// Burgers, burritos, and sandwiches vary too much to give one.
+const COMMON_WEIGHTS = {
+  "Bacon, cooked|2 slices": 16, "Egg, large|1 egg": 50, "Parmesan, grated|1 tbsp": 5, "Butter|1 tbsp": 14.2, "Olive oil|1 tbsp": 13.5, "Avocado|1/2 fruit": 75,
+  "Mayonnaise|1 tbsp": 13.8, "Peanut butter|2 tbsp": 32, "White rice, cooked|1 cup": 158, "Brown rice, cooked|1 cup": 195, "Pasta, cooked|1 cup": 140, "Quinoa, cooked|1 cup": 185,
+  "Granola|1/2 cup": 50, "Corn flakes|1 cup": 28, "White bread|1 slice": 28, "Whole wheat bread|1 slice": 32, "Bagel, plain|1 bagel": 105, "English muffin|1 muffin": 57,
+  "Flour tortilla, 8 in|1 tortilla": 49, "Corn tortilla|1 tortilla": 24, "Pancake, 6 in|1 pancake": 77, "Potato, baked|1 medium": 173, "Sweet potato, baked|1 medium": 114, "French fries|medium order": 117,
+  "Black beans, cooked|1/2 cup": 86, "Chickpeas, cooked|1/2 cup": 82, "Lentils, cooked|1/2 cup": 99, "Hummus|2 tbsp": 30, "Banana|1 medium": 118, "Apple|1 medium": 182, "Orange|1 medium": 131,
+  "Strawberries|1 cup": 152, "Blueberries|1 cup": 148, "Grapes|1 cup": 151, "Pineapple|1 cup": 165, "Watermelon|1 cup": 152, "Broccoli, cooked|1 cup": 156, "Spinach, raw|2 cups": 60,
+  "Green beans, cooked|1 cup": 125, "Carrots|1 medium": 61, "Bell pepper|1 medium": 119, "Tomato|1 medium": 123, "Cucumber|1 cup": 104, "Onion|1/2 cup": 80, "Mushrooms, cooked|1/2 cup": 78,
+  "Mixed salad greens|2 cups": 85, "Corn|1/2 cup": 75, "Ketchup|1 tbsp": 17, "Ranch dressing|2 tbsp": 30, "Honey|1 tbsp": 21, "Sugar|1 tsp": 4.2, "Maple syrup|1 tbsp": 20, "Jam|1 tbsp": 20,
+  "Ice cream, vanilla|1/2 cup": 66, "Chocolate chip cookie|1 medium": 30, "Popcorn, air-popped|3 cups": 24, "Pizza, cheese|1 slice": 107, "Pizza, pepperoni|1 slice": 111, "Coffee, black|1 cup": 237
+};
+const bareWeight = serv => /^\s*[\d.,]+\s*(kg|grams?|g|ml|l|oz)\s*$/i.test(serv || "");
 // The weight of one serving when its text gives one, such as "1 scoop (30 g)" or "240 ml". Drinks in ounces are fluid ounces.
 function servingWeight(f) {
   if (!f || f.db) return null;
-  const w = parseServing(f.serv); if (!w) return null;
+  const w = parseServing(f.serv);
+  if (!w) { const g = COMMON_WEIGHTS[`${f.name}|${f.serv}`]; return g ? { amt: g, unit: f.name === "Coffee, black" ? "ml" : "g" } : null; }
   if (w.unit === "ml") return { amt: w.amt, unit: "ml" };
   if (w.unit === "oz") return densityGuess(f.name) >= 1 ? { amt: w.amt * 29.5735, unit: "ml" } : { amt: w.amt * SERVING_UNITS.oz, unit: "g" };
   return { amt: w.amt, unit: "g" };
 }
 function dbPortion(f) {
   const e = f && !f.db ? foodDbNames.get(f.name) : null;
-  return e && e.row[5] && e.row[6] > 0 ? { portion: e.row[5], portionGrams: e.row[6] } : null;
+  if (e && e.row[5] && e.row[6] > 0) return { portion: e.row[5], portionGrams: e.row[6] };
+  // A food last logged by weight ("150 g") still offers its usual serving ("1 medium").
+  const own = f && !f.db ? savedFood(f.name) || FOODS.find(x => x.name === f.name) : null, w = own && own.serv !== f.serv && !bareWeight(own.serv) ? servingWeight(own) : null;
+  return w?.unit === "g" ? { portion: own.serv.replace(/\s*\([^)]*\)\s*$/, ""), portionGrams: w.amt } : null;
 }
 const weightText = (v, u) => `${v >= 10 ? fmt(v) : +v.toFixed(1)} ${u}`;
 function servAmountInfo(f, q) {
   const u = $("#qtyUnit")?.value || "serv", sw = servingWeight(f), parts = [];
   if (u !== "serv" && u !== "w" && sw) parts.push(`<b class="weighout">${weightText(q * sw.amt, sw.unit)}</b>`);
-  if (u !== "serv" && u !== "w" && u !== "oz" && u !== "portion") parts.push(`${+q.toFixed(2)} × ${esc(f.serv)}`);
+  if (u !== "serv" && u !== "portion" && !((u === "w" || u === "oz") && bareWeight(f.serv))) parts.push(`${+q.toFixed(2)} × ${esc(f.serv)}`);
   parts.push(`${fmt(f.kcal * q)} kcal · ${Math.round(f.p * q)}P ${Math.round(f.c * q)}C ${Math.round(f.f * q)}F`);
   return parts.join(" · ");
 }
 function servChooserHTML(f) {
-  const keep = !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1, sw = servingWeight(f), db = sw?.unit === "g" ? dbPortion(f) : null;
-  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="serv"><option value="serv">× ${esc(f.serv)}</option>${sw ? `<option value="w">${sw.unit === "ml" ? "ml" : "grams"}</option>` : ""}${sw?.unit === "g" ? `<option value="oz">ounces</option>` : ""}${db ? `<option value="portion">${esc(db.portion)} (${db.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (/^1 serving\b/.test(f.serv) && savedRecipe(f.name))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${foodManageLinks(f)}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
+  const sw = servingWeight(f), db = sw?.unit === "g" ? dbPortion(f) : null, pref = amtUnit();
+  const u = pref === "g" && sw ? "w" : pref === "oz" && sw?.unit === "g" ? "oz" : pref === "serv" && db && bareWeight(f.serv) ? "portion" : "serv";
+  const keep = u === "serv" && !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1;
+  const shown = String(u === "serv" ? q : unitRound(u, q * perServing(f, u)));
+  return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${shown}" data-u="${u}" data-v="${shown}" data-q="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="${u}"><option value="serv" ${u === "serv" ? "selected" : ""}>× ${esc(f.serv)}</option>${sw ? opt("w", sw.unit === "ml" ? "ml" : "grams", u) : ""}${sw?.unit === "g" ? opt("oz", "ounces", u) : ""}${db ? `<option value="portion" ${u === "portion" ? "selected" : ""}>${esc(db.portion)} (${db.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty", u !== "serv")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (savedRecipe(f.name) && recipeServings(savedRecipe(f.name), f.serv, 1))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${foodManageLinks(f)}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
 }
 // Servings of a regular food, or grams of a USDA food, from the amount and unit chosen.
 // Buttons that set the fraction part of an amount, since phone number pads have no slash key.
-function fracButtons(id) {
-  return `<div class="fracs full" role="group" aria-label="Fraction of a serving">${["¼", "⅓", "½", "⅔", "¾"].map(x => `<button type="button" class="fracbtn" data-pro="frac" data-for="${id}" data-f="${x}" aria-label="Plus ${{ "¼": "one quarter", "⅓": "one third", "½": "one half", "⅔": "two thirds", "¾": "three quarters" }[x]}">${x}</button>`).join("")}</div>`;
+function fracButtons(id, hidden) {
+  return `<div class="fracs full" ${hidden ? "hidden" : ""} role="group" aria-label="Fraction of a serving">${["¼", "⅓", "½", "⅔", "¾"].map(x => `<button type="button" class="fracbtn" data-pro="frac" data-for="${id}" data-f="${x}" aria-label="Plus ${{ "¼": "one quarter", "⅓": "one third", "½": "one half", "⅔": "two thirds", "¾": "three quarters" }[x]}">${x}</button>`).join("")}</div>`;
 }
 function setFraction(b) {
   const el = document.getElementById(b.dataset.for); if (!el) return;
@@ -2396,13 +2429,25 @@ function setFraction(b) {
   el.value = `${whole > 0 ? whole + " " : ""}${b.dataset.f}`;
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
+// How much of a unit one serving holds, or 0 when the food has no such unit.
+function perServing(f, u) {
+  if (u === "serv") return 1;
+  const sw = servingWeight(f);
+  if (u === "w") return sw ? sw.amt : 0;
+  if (u === "oz") return sw?.unit === "g" ? sw.amt / SERVING_UNITS.oz : 0;
+  if (u === "portion") { const db = dbPortion(f); return sw?.unit === "g" && db ? sw.amt / db.portionGrams : 0; }
+  return num(f[u]);
+}
+const unitRound = (u, v) => u === "kcal" || (u === "w" && v >= 10) ? Math.round(v) : +v.toFixed(u === "serv" || u === "portion" ? 2 : 1);
+// The exact servings behind an amount left as it opened, so a rounded weight still logs the remembered serving.
+function untouchedServings(u = $("#qtyUnit")?.value) {
+  const d = $("#qty")?.dataset;
+  return d?.q && d.u === u && $("#qty").value === d.v ? num(d.q) : null;
+}
 function selServings() {
-  const f = M.sel, a = num($("#qty")?.value), u = $("#qtyUnit")?.value || "serv";
-  if (BY_NUTRIENT.some(b => b[0] === u)) return num(f[u]) > 0 ? a / num(f[u]) : 0;
-  if (u === "w") { const sw = servingWeight(f); return sw ? a / sw.amt : 0; }
-  if (u === "oz") { const sw = servingWeight(f); return sw?.unit === "g" ? a * SERVING_UNITS.oz / sw.amt : 0; }
-  if (u === "portion") { const sw = servingWeight(f), db = dbPortion(f); return sw?.unit === "g" && db ? a * db.portionGrams / sw.amt : 0; }
-  return a;
+  const exact = untouchedServings(); if (exact != null) return exact;
+  const u = $("#qtyUnit")?.value || "serv", per = perServing(M.sel, u);
+  return per > 0 ? num($("#qty")?.value) / per : 0;
 }
 function unitAmount(f, unitName, grams) {
   if (unitName === "g") return grams;
@@ -2417,9 +2462,9 @@ function changeQtyUnit(sel) {
     const v = unitAmount(f, sel.value, grams > 0 ? grams : 100);
     qty.value = sel.value === "kcal" ? Math.round(v) : +v.toFixed(sel.value === "portion" ? 2 : 1);
   } else {
-    const sw = servingWeight(f), db = dbPortion(f), per = u => u === "serv" ? 1 : u === "w" ? (sw ? sw.amt : 0) : u === "oz" ? (sw?.unit === "g" ? sw.amt / SERVING_UNITS.oz : 0) : u === "portion" ? (sw?.unit === "g" && db ? sw.amt / db.portionGrams : 0) : num(f[u]);
-    const servings = per(before) > 0 ? a / per(before) || 1 : 1, v = servings * per(sel.value);
-    qty.value = sel.value === "kcal" || (sel.value === "w" && v >= 10) ? Math.round(v) : +v.toFixed(sel.value === "serv" || sel.value === "portion" ? 2 : 1);
+    const per = perServing(f, before), exact = untouchedServings(before), servings = exact ?? (per > 0 ? a / per || 1 : 1);
+    qty.value = unitRound(sel.value, servings * perServing(f, sel.value));
+    if (exact != null) { qty.dataset.u = sel.value; qty.dataset.v = qty.value; }
   }
   sel.dataset.prev = sel.value;
 }
