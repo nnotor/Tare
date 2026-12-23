@@ -149,7 +149,7 @@ dialog::before{content:"";position:absolute;inset:0 0 auto;height:var(--safe-top
 <dialog id="dlg" aria-label="Add food"></dialog>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 
-<script>window.TARE_BUILD="42";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
+<script>window.TARE_BUILD="43";window.repairTareBuild=function(){try{const key="tare-build-repair",tries=Number(sessionStorage.getItem(key)||0);if(tries>=2)return false;sessionStorage.setItem(key,String(tries+1));const reload=()=>location.reload(),worker=navigator.serviceWorker;if(worker)worker.getRegistration().then(r=>r&&r.update()).catch(()=>{}).finally(()=>setTimeout(reload,700));else reload();return true}catch(e){return false}}</script>
 <script src="features.js"></script>
 <script>if(window.TARE_FEATURES_BUILD!==window.TARE_BUILD)window.repairTareBuild();else try{sessionStorage.removeItem("tare-build-repair")}catch(e){}</script>
 <script>
@@ -399,7 +399,7 @@ function addEntry(f,q=1){const x=day(cursor);x.foods.push({id:uid(),...entryTime
 /* Barcode scanning */
 function validGTIN(c){const ds=[...c].map(Number),chk=ds.pop();let s=0;ds.reverse().forEach((v,i)=>s+=v*(i%2?1:3));return(10-s%10)%10===chk}
 function expandUPCE(c){const n=c[0],d=c.slice(1,7),k=c[7],l=+d[5];const body=l<=2?d[0]+d[1]+d[5]+"0000"+d[2]+d[3]+d[4]:l===3?d.slice(0,3)+"00000"+d[3]+d[4]:l===4?d.slice(0,4)+"00000"+d[4]:d.slice(0,5)+"0000"+d[5];return n+body+k}
-function normalizeCode(text,isUPCE=false){let c=String(text||"").replace(/\D/g,"");if(isUPCE&&c.length===8)c=expandUPCE(c);if(![8,12,13].includes(c.length)||!validGTIN(c))return null;return c.length===12?"0"+c:c}
+function normalizeCode(text,isUPCE=false){let c=String(text||"").replace(/\D/g,"");if(c.length===8&&(isUPCE||(/^[01]/.test(c)&&!validGTIN(c))))c=expandUPCE(c);if(![8,12,13].includes(c.length)||!validGTIN(c))return null;return c.length===12?"0"+c:c}
 function loadZXing(){if(window.ZXing)return Promise.resolve(window.ZXing);return zxingLoad||(zxingLoad=new Promise((res,rej)=>{const s=document.createElement("script");s.src=ZXING_URL;s.integrity=ZXING_SRI;s.crossOrigin="anonymous";s.referrerPolicy="no-referrer";s.onload=()=>res(window.ZXing);s.onerror=()=>{zxingLoad=null;s.remove();rej(new Error("scanner"))};document.head.append(s)}))}
 function makeReader(Z,tryHarder=true){const h=new Map();h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E]);if(tryHarder)h.set(Z.DecodeHintType.TRY_HARDER,true);const r=new Z.MultiFormatReader();r.setHints(h);return r}
 // Each frame gets one treatment, so hard barcodes see many crops, angles, and contrast levels each second.
@@ -495,7 +495,7 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-ac
 document.addEventListener("input",ev=>{if(ev.target.id==="q"){M.q=ev.target.value;M.sel=null;M.open=null;$("#res").innerHTML=resultsHTML();$("#chooser").innerHTML=""}if(ev.target.id==="qty")updateQty()});
 document.addEventListener("change",ev=>{if(ev.target.dataset.change==="skip"){const x=day(cursor);if(ev.target.checked)x.skip=true;else delete x.skip;touch(cursor)}
   if(ev.target.id==="scanPhoto"&&ev.target.files[0])scanImage(ev.target.files[0]);
-  if(ev.target.id==="sbasis"){const x=M.scan.food.bases.find(o=>o.id===ev.target.value),v=n=>n==null?"":n;$("#sserv").value=x.label;$("#sk").value=v(x.kcal);$("#sp").value=v(x.p);$("#sc").value=v(x.c);$("#sf").value=v(x.f);$("#scanWarn").textContent=basisWarning(x);initServing()}
+  if(ev.target.id==="sbasis"){const x=M.scan.food.bases.find(o=>o.id===ev.target.value),v=n=>n==null?"":n;$("#sserv").value=x.label;$("#sk").value=v(x.kcal);$("#sp").value=v(x.p);$("#sc").value=v(x.c);$("#sf").value=v(x.f);$("#scanWarn").textContent=basisWarning(x);initServing();syncEat()}
   if(ev.target.id==="unit"){const u=ev.target.value,old=($("#hu").textContent==="cm")?"kg":"lb";if(u!==old){const h=$("#height"),w=$("#kg");if(h.value)h.value=u==="kg"?Math.round(h.value*2.54):(h.value/2.54).toFixed(1);if(w.value)w.value=(u==="kg"?w.value/LB:w.value*LB).toFixed(1);$("#hu").textContent=u==="kg"?"cm":"in";$("#wu").textContent=u;const r=$("#rateAmt");if(r?.value)r.value=(u==="kg"?r.value/LB:r.value*LB).toFixed(2);if($("#ru"))$("#ru").textContent=u;syncRateRow()}}});
 document.addEventListener("submit",ev=>{ev.preventDefault();const f=ev.target,t=f.dataset.form,d=new FormData(f);
   if(t==="weight"){const v=num(d.get("w")),x=day(cursor);if(v>0)x.w=+fromUser(v).toFixed(3);else delete x.w;touch(cursor);render()}

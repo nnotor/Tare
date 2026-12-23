@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "42";
+window.TARE_FEATURES_BUILD = "43";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -800,7 +800,9 @@ function usualAmount(f) {
     return had && had.unit !== "ml" ? had.amt * (had.unit === "oz" ? SERVING_UNITS.oz : 1) * q : null;
   }
   if (h.food.serv === f.serv) return q;
-  return null;
+  // Logged by weight ("150 g") while the food is listed by serving ("1 medium"), or the other way around.
+  const a = servingWeight(h.food), b = servingWeight(f);
+  return a && b && a.unit === b.unit ? +(q * a.amt / b.amt).toFixed(3) : null;
 }
 const clockMinutes = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 // Go-tos: foods eaten on at least two days around this time of day, or in this meal when adding to another meal.
@@ -975,7 +977,7 @@ function parseLabel(raw) {
   const mg = re => { const m = text.match(re); return m ? unitFix(fix(m[1]), m[2]) : null; };
   const out = {
     serv: (text.match(/serving size[:\s]*([^\n]{1,32})/i)?.[1] || "1 serving").trim(),
-    kcal: grab(/calories(?!\s*from)[^\d\n]{0,12}(\d{1,3},\d{3}|[\dOo]{1,4})/i, true) ?? grab(/energy[^\n]*?([\d]{1,4})\s*kcal/i, true),
+    kcal: grab(/calories(?!\s*from)[^\d\n]{0,12}(\d{1,3},\d{3}|[\dOo]{1,4})/i, true) ?? grab(/^\s*calories\s*\n\s*(\d{1,3},\d{3}|\d{1,4})\s*$/im) ?? grab(/energy[^\n]*?([\d]{1,4})\s*kcal/i, true),
     f: grab(/total\s*fat[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/i, true) ?? grab(/^\s*fat[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/im, true),
     c: grab(/(?:total\s*)?carb[a-z.]*[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/i, true),
     p: grab(/protein[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/i, true)
@@ -983,6 +985,7 @@ function parseLabel(raw) {
   const n = {
     fiber: grab(/fib(?:er|re)[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/i, true),
     sugar: grab(/(?:total\s*)?sugars?[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/i, true),
+    addsugar: grab(/([\dOolI]+(?:[.,]\d+)?)\s*g\s*(?:of\s*)?added\s*sugars?/i, true),
     satfat: grab(/sat(?:urated)?\.?\s*fat[^\d\n]{0,6}([\dOolI]+(?:[.,]\d+)?)\s*g/i, true),
     sodium: mg(/sodium[^\d\n]{0,6}([\d,.]+)\s*(mg|g)/i),
     chol: mg(/cholest[a-z.]*[^\d\n]{0,6}([\d,.]+)\s*(mg|g)/i),
@@ -2087,25 +2090,38 @@ const foodIcon = name => `<span class="foodicon" aria-hidden="true"><svg viewBox
    It also reads pasted or photographed recipe ingredient lists. Nothing is sent anywhere. */
 const WORD_NUMS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12 };
 const FRACTIONS = { "½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": .125, "⅜": .375, "⅝": .625, "⅞": .875 };
-const WEIGHT_G = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
+const WEIGHT_G = { mg: .001, g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
 const VOLUME_ML = { ml: 1, l: 1000, cup: 240, tbsp: 15, tsp: 5, floz: 29.5735, glass: 240 };
 const UNIT_RE = [
-  ["floz", /^(fl\.?\s*oz|fluid ounces?)\b\.?/], ["kg", /^(kgs?|kilos?|kilograms?)\b\.?/], ["g", /^(g|gr|grams?|grammes?)\b\.?/],
+  ["floz", /^(fl\.?\s*oz|fluid ounces?)\b\.?/], ["kg", /^(kgs?|kilos?|kilograms?)\b\.?/], ["mg", /^(mgs?|milligrams?)\b\.?/], ["g", /^(g|gr|grams?|grammes?)\b\.?/],
   ["oz", /^(oz|ounces?)\b\.?/], ["lb", /^(lbs?|pounds?)\b\.?/], ["ml", /^(ml|milliliters?|millilitres?)\b\.?/], ["l", /^(l|liters?|litres?)\b\.?/],
   ["cup", /^(cups?|c)\b\.?/], ["tbsp", /^(tbsps?|tbs|tbl|tablespoons?)\b\.?/], ["tsp", /^(tsps?|teaspoons?)\b\.?/], ["glass", /^(glass|glasses)\b/],
   ["kcal", /^(kcals?|cals?|calories|calorie)\b\.?/],
   ["count", /^(slices?|pieces?|pcs|scoops?|servings?|cans?|bars?|bottles?|bowls?|plates?|handfuls?|cloves?|sticks?|packets?|packs?|containers?|cartons?|pats?|links?|patty|patties|fillets?|wedges?|strips?)\b/]
 ];
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|thinly|finely|roughly|coarsely|beaten|whisked|sifted|drained|rinsed|toasted lightly|divided|softened|melted|cubed|shredded|peeled|seeded|trimmed|packed|heaping|level|room temperature|at room temperature|to taste|optional|for garnish|for serving|plus more|or more|as needed|about|around|approximately|roughly|some|like)\b/g;
-const COUNTLESS = new Set(["cup", "tbsp", "tsp", "ml", "l", "g", "kg", "oz", "lb", "floz", "glass"]);
+const COUNTLESS = new Set(["cup", "tbsp", "tsp", "ml", "l", "mg", "g", "kg", "oz", "lb", "floz", "glass"]);
+// "a cup and a half" and "two and a half" as plain numbers. A half that starts another food ("an egg and a half avocado") is left alone.
+const HALF_MORE = new RegExp(`\\b(${Object.keys(WORD_NUMS).filter(w => w !== "dozen").join("|")}|\\d+)\\s+(?:([a-z]+)\\s+)?and\\s+a\\s+half\\b`, "gi");
+function joinHalves(all, n, unitWord) {
+  const v = (WORD_NUMS[n.toLowerCase()] ?? +n) + .5;
+  if (!unitWord) return /^an?$/i.test(n) ? all : String(v);
+  const u = takeUnit(unitWord.toLowerCase());
+  return u && !u.rest ? `${v} ${unitWord}` : all;
+}
 function normalizeFractions(s) {
-  return String(s).replace(/(\d+)?\s*([½¼¾⅓⅔⅛⅜⅝⅞])/g, (_, d, f) => String((d ? +d : 0) + FRACTIONS[f]))
+  // Commas inside numbers are thousands ("1,200") or decimals ("1,5"), not separators between foods.
+  return String(s).replace(/(^|[^\d.,])(\d{1,3}(?:,\d{3})+)(?![\d,])/g, (_, a, n) => a + n.replace(/,/g, ""))
+    .replace(/(^|[^\d.,])(\d+),(\d{1,2})(?![\d,])/g, "$1$2.$3")
+    .replace(/(\d+)?\s*([½¼¾⅓⅔⅛⅜⅝⅞])/g, (_, d, f) => String((d ? +d : 0) + FRACTIONS[f]))
     .replace(/\b(\d+)\s+and\s+(\d+)\/(\d+)\b/g, (_, w, a, b) => String(+w + a / b))
-    .replace(/\b(\d+)\s+and\s+a\s+half\b/g, (_, w) => String(+w + .5));
+    .replace(HALF_MORE, joinHalves);
 }
 // Reads a leading amount such as "2", "1 1/2", "0.5", "2-3", "a", "half a", or "a couple of".
 function takeQuantity(s) {
   let m;
+  if ((m = s.match(/^half\s+(?:a\s+)?dozen\s+(?:of\s+)?/))) return { n: 6, rest: s.slice(m[0].length) };
+  if ((m = s.match(/^([a-z]+|\d+(?:\.\d+)?)\s+dozen\s+(?:of\s+)?/)) && (WORD_NUMS[m[1]] ?? +m[1]) > 0) return { n: (WORD_NUMS[m[1]] ?? +m[1]) * 12, rest: s.slice(m[0].length) };
   if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*(?:-|to)\s*(\d+(?:[.,]\d+)?)(?![\d%])/))) return { n: (+m[1].replace(",", ".") + +m[2].replace(",", ".")) / 2, rest: s.slice(m[0].length) };
   if ((m = s.match(/^(\d+)\s+(\d+)\/(\d+)(?![\d%])/)) && +m[3]) return { n: +m[1] + m[2] / m[3], rest: s.slice(m[0].length) };
   if ((m = s.match(/^(\d+)\/(\d+)(?![\d%])/)) && +m[2]) return { n: m[1] / m[2], rest: s.slice(m[0].length) };
@@ -2138,13 +2154,20 @@ function readAmount(text) {
     const inner = s.match(/^\((\d+(?:[.,]\d+)?)\s*([a-z. ]+?)\)\s*/);
     const innerUnit = inner && takeUnit(inner[2]);
     if (innerUnit && innerUnit.u !== "count") { q = quantityFrom(lead.n * +inner[1].replace(",", "."), innerUnit); s = s.slice(inner[0].length); const c = takeUnit(s); if (c?.u === "count") s = c.rest; }
-    else { const u = takeUnit(s); q = quantityFrom(lead.n, u); if (u) s = u.rest; }
+    else { const u = takeUnit(s); q = quantityFrom(lead.n, u); if (u) s = u.rest;
+      // "1 lb 4 oz" is one amount.
+      const more = u && WEIGHT_G[u.u] ? takeQuantity(s.trim()) : null, u2 = more && takeUnit(more.rest);
+      if (u2 && WEIGHT_G[u2.u] < WEIGHT_G[u.u]) { q.g += more.n * WEIGHT_G[u2.u]; s = u2.rest; }
+    }
   } else {
     const unitFirst = takeUnit(s);
     if (unitFirst && unitFirst.u !== "count" && /^\s+of\b/.test(unitFirst.rest)) { q = quantityFrom(1, unitFirst); s = unitFirst.rest; }
     const tail = s.match(/\s(\d+(?:[.,]\d+)?)\s*([a-z. ]{1,12})$/) || s.match(/\s*\bx\s*(\d+)$/) || s.match(/\s(\d+)\s*x$/);
     if (tail) { const u = tail[2] ? takeUnit(tail[2]) : null; if (!tail[2] || (u && u.rest.trim() === "")) { q = quantityFrom(+tail[1].replace(",", "."), u); s = s.slice(0, tail.index); } }
   }
+  // "chicken (6 oz)" and "1 chicken breast (170 g)" give the total in parentheses.
+  const size = !q.g && !q.ml && !q.kcal && (q.n == null || q.n === 1) ? s.match(/\((\d+(?:\.\d+)?)\s*([a-z. ]+?)\)\s*$/) : null, su = size && takeUnit(size[2]);
+  if (su && !su.rest.trim() && (WEIGHT_G[su.u] || VOLUME_ML[su.u])) q = quantityFrom(+size[1], su);
   s = s.replace(/^\s*of\s+(the\s+)?/, "").replace(/\([^)]*\)/g, " ");
   return { q, food: s };
 }
@@ -2715,3 +2738,22 @@ function balanceHeroHTML() {
   <div class="calstats"><div><b>${fmt(e.avg)}</b><span>Avg intake (${e.n}d)</span></div><div><b>${fmt(e.tdee)}</b><span>Expenditure</span></div></div>
   <p class="rollnote">Expected change: ${signed(toUser(wkProj), 2)} ${unit()}/wk${e.conf ? ` · Trend: ${signed(toUser(e.rate * 7), 2)} ${unit()}/wk` : ""}</p></div>`;
 }
+
+/* Tare open in two tabs or windows: take the other one's saves, so neither writes over the other's log */
+function reloadSaved() {
+  let x = null;
+  try { x = JSON.parse(localStorage.getItem("tare")); } catch (e) { return; }
+  if (M) M.hist = null;
+  // Deleted in the other tab, or nothing saved yet: only a tab showing a real log has to change.
+  if (!x?.profile) { if (!S.demo) { clearSessionData(); seedDemo(); setSave("Example data"); render(); } return; }
+  S = { demo: false, profile: cleanProfile(x.profile), days: x.days || {}, custom: cleanCustom(x.custom) };
+  syncPlanHistory(); setup = false; setSave("Saved on this device");
+  // Redrawing would wipe a half-typed form. The screen catches up when the form is saved.
+  const redraw = () => { if (![...document.querySelectorAll("#main input:not([type=checkbox]):not([type=file]), #main textarea")].some(i => i.value !== i.defaultValue)) render(); };
+  const field = document.activeElement;
+  if (field?.matches?.("#main input, #main textarea, #main select")) field.addEventListener("blur", () => setTimeout(redraw, 300), { once: true });
+  else redraw();
+}
+addEventListener("storage", ev => { if (ev.storageArea === localStorage && (ev.key === "tare" || ev.key === null)) reloadSaved(); });
+// A page restored from the back/forward cache missed any saves made meanwhile.
+addEventListener("pageshow", ev => { if (ev.persisted) reloadSaved(); });
