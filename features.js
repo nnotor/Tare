@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "43";
+window.TARE_FEATURES_BUILD = "44";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -249,7 +249,13 @@ function applyDiet(t, kg) {
   else c = Math.round((kcal - pr * 4 - f * 9) / 4);
   if (f < 0) f = 0;
   if (c < 0) c = 0;
-  return { kcal, p: pr, c, f, setOn: t.setOn, floored };
+  // At high body weights protein and fat alone can pass the calorie target. Fat gives way first, down to a fifth of calories, then protein.
+  let pro = pr;
+  if (pro * 4 + c * 4 + f * 9 > kcal + 5) {
+    f = Math.min(f, Math.max(Math.round(kcal * .2 / 9), Math.floor((kcal - pro * 4 - c * 4) / 9)));
+    pro = Math.min(pro, Math.max(0, Math.floor((kcal - c * 4 - f * 9) / 4)));
+  }
+  return { kcal, p: pro, c, f, setOn: t.setOn, floored };
 }
 // The lowest calorie target the coach will set: the standard floor, your own number, or none.
 function calorieFloor() {
@@ -601,7 +607,11 @@ function rankFoodsScored(query) {
 // For the search box only: when every word must match and one matches nothing ("café latte"),
 // show the closest results without that word, and say which words they are for.
 function rankFoodsLoose(query) {
-  const q = searchQuery(query), ranked = q.words.length ? rankFoodsFor(q) : [];
+  const q = searchQuery(query);
+  let ranked = q.words.length ? rankFoodsFor(q) : [];
+  // "2 eggs" means eggs, unless the number is part of a food's name.
+  const uncounted = String(query).replace(/^\s*\d+(?:\.\d+)?\s+(?=[^\W\d]{3})/, "");
+  if (uncounted !== String(query)) { const plain = rankFoodsFor(searchQuery(uncounted)); if (plain.length && plain[0].score > (ranked[0]?.score ?? -99) + 20) ranked = plain; }
   if (ranked.length || q.words.length < 2 || q.words.length > 6) return { foods: ranked.map(x => x.food), used: null };
   let best = [], used = null;
   for (let i = 0; i < q.words.length; i++) {
@@ -678,7 +688,7 @@ function loadFoodDb() {
   if (foodDb) return Promise.resolve(foodDb);
   return foodDbLoad || (foodDbLoad = fetch("foods.json").then(r => { if (!r.ok) throw new Error("food database"); return r.json(); }).then(data => {
     if (!Array.isArray(data.foods)) throw new Error("food database");
-    foodDb = data.foods.map(row => { const tokens = searchTokens(row[0]), stems = tokens.map(stemWord); return { row, lower: String(row[0]).toLowerCase(), tokens, stems, joined: stems.join(" "), food: null }; });
+    foodDb = data.foods.map(row => { if (/RACC|NLEA/.test(row[5])) row[5] = row[5].replace(/(\S)\s+1 NLEA serving$/i, "$1").replace(/\s*NLEA serving/i, " serving").replace(/\bRACC\b/, "standard serving"); const tokens = searchTokens(row[0]), stems = tokens.map(stemWord); return { row, lower: String(row[0]).toLowerCase(), tokens, stems, joined: stems.join(" "), food: null }; });
     foodDbNames = new Map(foodDb.map(e => [e.row[0], e]));
     foodDbFailed = false;
     refreshFoodSearch();
@@ -2091,14 +2101,27 @@ const foodIcon = name => `<span class="foodicon" aria-hidden="true"><svg viewBox
 const WORD_NUMS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12 };
 const FRACTIONS = { "½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": .125, "⅜": .375, "⅝": .625, "⅞": .875 };
 const WEIGHT_G = { mg: .001, g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
-const VOLUME_ML = { ml: 1, l: 1000, cup: 240, tbsp: 15, tsp: 5, floz: 29.5735, glass: 240 };
+const VOLUME_ML = { ml: 1, l: 1000, cup: 240, tbsp: 15, tsp: 5, floz: 29.5735, glass: 240, mug: 300, pint: 473.176, quart: 946.353, gallon: 3785.41, shot: 44.36 };
 const UNIT_RE = [
   ["floz", /^(fl\.?\s*oz|fluid ounces?)\b\.?/], ["kg", /^(kgs?|kilos?|kilograms?)\b\.?/], ["mg", /^(mgs?|milligrams?)\b\.?/], ["g", /^(g|gr|grams?|grammes?)\b\.?/],
   ["oz", /^(oz|ounces?)\b\.?/], ["lb", /^(lbs?|pounds?)\b\.?/], ["ml", /^(ml|milliliters?|millilitres?)\b\.?/], ["l", /^(l|liters?|litres?)\b\.?/],
-  ["cup", /^(cups?|c)\b\.?/], ["tbsp", /^(tbsps?|tbs|tbl|tablespoons?)\b\.?/], ["tsp", /^(tsps?|teaspoons?)\b\.?/], ["glass", /^(glass|glasses)\b/],
+  ["cup", /^(cups?|c)\b\.?/], ["tbsp", /^(tbsps?|tbs|tbl|tablespoons?)\b\.?/], ["tsp", /^(tsps?|teaspoons?)\b\.?/], ["glass", /^(glass|glasses)\b/], ["mug", /^mugs?\b/], ["pint", /^(pints?|pts?)\b\.?/], ["quart", /^(quarts?|qts?)\b\.?/], ["gallon", /^(gallons?|gals?)\b\.?/], ["shot", /^shots?\b/],
   ["kcal", /^(kcals?|cals?|calories|calorie)\b\.?/],
-  ["count", /^(slices?|pieces?|pcs|scoops?|servings?|cans?|bars?|bottles?|bowls?|plates?|handfuls?|cloves?|sticks?|packets?|packs?|containers?|cartons?|pats?|links?|patty|patties|fillets?|wedges?|strips?)\b/]
+  ["count", /^(slices?|pieces?|pcs|scoops?|servings?|cans?|bars?|bottles?|bowls?|plates?|handfuls?|cloves?|sticks?|packets?|packs?|containers?|cartons?|pats?|links?|patty|patties|fillets?|wedges?|strips?|jars?|bags?|box|boxes|packages?|pkgs?|tins?|blocks?)\b/]
 ];
+// Grams in one piece of small foods people count out, from USDA piece weights. The words must be the whole food, so "almond butter" is left alone.
+const PIECE_LOOKS = "raw|fresh|ripe|dried|roasted|salted|unsalted|toasted|whole|plain|red|green|black|white|frozen|seedless|cooked|grilled|boiled|steamed|small|medium|large|baby";
+const PIECES = [["almonds?", 1.2], ["cashews?", 1.6], ["peanuts?", 1], ["hazelnuts?", 1.4], ["macadamias?(?: nuts?)?", 2.6], ["pistachios?", .7], ["walnuts?(?: halves| half)?", 2], ["pecans?(?: halves| half)?", 1.5],
+  ["grapes?", 5], ["strawberr(?:y|ies)", 12], ["blueberr(?:y|ies)", 1.4], ["raspberr(?:y|ies)", 1.9], ["blackberr(?:y|ies)", 5], ["cherr(?:y|ies)", 8.2], ["(?:cherry|grape) tomato(?:es)?", 17], ["olives?", 4], ["dates?", 7.1], ["medjool dates?", 24], ["prunes?", 9.5], ["raisins?", .5],
+  ["baby carrots?|carrot sticks?", 10], ["celery sticks?", 4], ["mushrooms?", 18], ["asparagus(?: spears?)?", 16], ["brussels? sprouts?", 19], ["(?:garlic|garlic cloves?|cloves? garlic)", 3],
+  ["(?:potato )?(?:chips?|crisps?)", 2], ["tortilla chips?", 2.8], ["(?:french )?fries|french fry", 5], ["crackers?|saltines?|saltine crackers?", 3], ["pretzels?", 1.5], ["marshmallows?", 7.2], ["shrimps?|prawns?", 12]
+].map(([w, g]) => [new RegExp(`^(?:(?:${PIECE_LOOKS}) )*(?:${w})$`), g]);
+function pieceGrams(text, q) {
+  const t = String(text).trim();
+  if (q.cw === "stick") return /^(?:(?:un)?salted )?butter$/.test(t) ? 113.4 : /^carrots?$/.test(t) ? 10 : /^celery$/.test(t) ? 4 : 0;
+  if (q.n == null || q.g || q.ml || q.kcal || (q.cw && !["piece", "clove", "pc"].includes(q.cw))) return 0;
+  return PIECES.find(([re]) => re.test(t))?.[1] || 0;
+}
 const PREP_WORDS = /\b(chopped|diced|minced|sliced|thinly|finely|roughly|coarsely|beaten|whisked|sifted|drained|rinsed|toasted lightly|divided|softened|melted|cubed|shredded|peeled|seeded|trimmed|packed|heaping|level|room temperature|at room temperature|to taste|optional|for garnish|for serving|plus more|or more|as needed|about|around|approximately|roughly|some|like)\b/g;
 const COUNTLESS = new Set(["cup", "tbsp", "tsp", "ml", "l", "mg", "g", "kg", "oz", "lb", "floz", "glass"]);
 // "a cup and a half" and "two and a half" as plain numbers. A half that starts another food ("an egg and a half avocado") is left alone.
@@ -2115,7 +2138,8 @@ function normalizeFractions(s) {
     .replace(/(^|[^\d.,])(\d+),(\d{1,2})(?![\d,])/g, "$1$2.$3")
     .replace(/(\d+)?\s*([½¼¾⅓⅔⅛⅜⅝⅞])/g, (_, d, f) => String((d ? +d : 0) + FRACTIONS[f]))
     .replace(/\b(\d+)\s+and\s+(\d+)\/(\d+)\b/g, (_, w, a, b) => String(+w + a / b))
-    .replace(HALF_MORE, joinHalves);
+    .replace(HALF_MORE, joinHalves)
+    .replace(/(\d)-(?=(?:oz|ounces?|lbs?|pounds?|g|grams?|ml)\b)/gi, "$1 ");
 }
 // Reads a leading amount such as "2", "1 1/2", "0.5", "2-3", "a", "half a", or "a couple of".
 function takeQuantity(s) {
@@ -2143,7 +2167,7 @@ function quantityFrom(n, unitHit) {
   if (unitHit.u === "kcal") return { n, kcal: n };
   if (WEIGHT_G[unitHit.u]) return { n, g: n * WEIGHT_G[unitHit.u] };
   if (VOLUME_ML[unitHit.u]) return { n, ml: n * VOLUME_ML[unitHit.u], vol: unitHit.u };
-  return { n, cw: unitHit.word };
+  return { n, cw: unitHit.word, box: unitHit.word };
 }
 function readAmount(text) {
   let s = normalizeFractions(text).trim(), q = {};
@@ -2151,9 +2175,9 @@ function readAmount(text) {
   if (lead) {
     s = lead.rest.trim();
     // "1 (15 oz) can beans" gives the size of each can.
-    const inner = s.match(/^\((\d+(?:[.,]\d+)?)\s*([a-z. ]+?)\)\s*/);
+    const inner = s.match(/^\((\d+(?:[.,]\d+)?)\s*([a-z. ]+?)\)\s*/) || s.match(/^(\d+(?:\.\d+)?)\s*(oz|ounces?|lbs?|g|grams?|ml)\.?\s+(?=(?:cans?|jars?|bags?|box|boxes|packages?|pkgs?|tins?|blocks?|bottles?|cartons?|containers?|packets?|packs?)\b)/);
     const innerUnit = inner && takeUnit(inner[2]);
-    if (innerUnit && innerUnit.u !== "count") { q = quantityFrom(lead.n * +inner[1].replace(",", "."), innerUnit); s = s.slice(inner[0].length); const c = takeUnit(s); if (c?.u === "count") s = c.rest; }
+    if (innerUnit && innerUnit.u !== "count") { q = quantityFrom(lead.n * +inner[1].replace(",", "."), innerUnit); s = s.slice(inner[0].length); const c = takeUnit(s); if (c?.u === "count") { s = c.rest; q.box = c.word; } }
     else { const u = takeUnit(s); q = quantityFrom(lead.n, u); if (u) s = u.rest;
       // "1 lb 4 oz" is one amount.
       const more = u && WEIGHT_G[u.u] ? takeQuantity(s.trim()) : null, u2 = more && takeUnit(more.rest);
@@ -2172,7 +2196,7 @@ function readAmount(text) {
   return { q, food: s };
 }
 // Everyday words mapped to how food databases name them.
-const WORD_SWAPS = [[/\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\bfries\b/g, "french fries"], [/\bspuds?\b/g, "potato"]];
+const WORD_SWAPS = [[/\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\b(french )?fries\b/g, "french fries"], [/^\s*(green |black )?olives?\s*$/, "ripe olives"], [/\bspuds?\b/g, "potato"], [/\b(red|white) wine\b(?! vinegar)/g, "table wine $1"], [/^\s*wine\s*$/, "table wine red"], [/^\s*hot ?dogs?\s*$/, "frankfurter"], [/^\s*oatmeal\s*$/, "oats cooked with water"]];
 // Grams per milliliter for foods whose entry has no cup or spoon measure. Used only as a flagged guess.
 const DENSITY = [[/\b(rolled oats|oats|oatmeal|granola|muesli)\b.*\b(dry|rolled|old fashioned|steel cut|quick)\b|^oats\b/, .34], [/\b(cereal|flakes|puffed|crisps?)\b/, .15], [/\bflour\b/, .52], [/\bcocoa\b/, .35], [/\b(protein|whey|casein)\b.*\bpowder|\bwhey\b/, .4], [/\bsugars?, brown\b|\bbrown sugar/, .92], [/\bsugar\b/, .83], [/\b(honey|syrup|molasses)\b/, 1.4], [/\b(peanut|almond|cashew|nut|seed) butter|\btahini\b/, 1.07], [/\b(oil|ghee)\b/, .91], [/\bbutter\b/, .95], [/\b(rice|quinoa|couscous|lentils?|beans?|chickpeas?)\b.*\b(raw|dry|uncooked)\b/, .78], [/\b(rice|quinoa|couscous|beans?|lentils?|chickpeas?)\b/, .7], [/\b(pasta|noodles?|macaroni|spaghetti)\b/, .58], [/\b(almonds?|walnuts?|cashews?|peanuts?|pecans?|nuts?|pistachios?)\b/, .58], [/\bcheese\b.*\b(shredded|grated)\b|\bparmesan\b/, .47], [/\b(spinach|lettuce|greens|kale|arugula)\b/, .13], [/\b(berr(y|ies)|grapes?|cherr(y|ies))\b/, .62], [/\b(milk|juice|water|broth|stock|yogurt|kefir|cream|soup|coffee|tea|beverage|drink|soda|cola|beer|wine)\b/, 1.02]];
 // Drinks and other liquids weigh about 1 g per ml, so a volume converts reliably for them.
@@ -2252,10 +2276,15 @@ function convertAmount(f, q) {
     if (q.g) return { amt: q.g, sure: true };
     // A whipped portion (a cup of whipped cream weighs half as much) does not apply to a poured amount.
     if (q.ml) return p?.ml && !/\bwhipped\b/i.test(f.portion) ? { amt: q.ml * p.g / p.ml, sure: true } : { amt: q.ml * densityGuess(f.name), sure: liquidDensity(f.name) };
-    if (p) return { amt: n / (p.count || 1) * p.g, sure: !q.cw || !p.word || stemWord(q.cw) === p.word || !given };
+    if (q.each) return { amt: n * q.each, sure: true };
+    // "1 cup" or "1 serving" says nothing about the weight of one piece, so a bare count is only a guess.
+    if (p && given && !q.cw && (p.ml || !p.word || /^(serving|standard|nlea|cup|package|container)$/.test(p.word))) return { amt: n / (p.count || 1) * p.g, sure: false };
+    if (p) return { amt: n / (p.count || 1) * p.g, sure: !q.cw || !given || stemWord(q.cw) === p.word };
     return { amt: n * 100, sure: !given };
   }
-  const s = servingShape(f.serv);
+  const s = servingShape(f.serv), w = servingWeight(f);
+  if (w?.unit === "ml" && !s.ml) { s.ml = w.amt; delete s.g; }
+  if (q.each && w?.unit === "g") return { amt: n * q.each / w.amt, sure: true };
   if (q.g) return s.g ? { amt: q.g / s.g, sure: true } : s.ml ? { amt: q.g / (s.ml * densityGuess(f.name)), sure: false } : { amt: 1, sure: false };
   if (q.ml) return s.ml ? { amt: q.ml / s.ml, sure: true } : s.g ? { amt: q.ml * densityGuess(f.name) / s.g, sure: false } : { amt: 1, sure: false };
   if (s.word) return { amt: n / (s.count || 1), sure: true };
@@ -2271,10 +2300,21 @@ function rankPhrase(query) {
 function matchPiece(piece, recipe) {
   const { q, food } = readAmount(piece);
   let query = cleanFoodWords(food, recipe), ranked = query ? rankPhrase(query) : [];
+  const each = pieceGrams(query, q);
+  if (each) q.each = each;
+  if (q.vol === "glass" && /\bwine\b/.test(query)) q.ml = q.n * 147;
+  // "2 small potatoes" is about potatoes, not foods with "small" in the name.
+  const plain = query.replace(/\b(small|medium|large|big|extra)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (plain && plain !== query && !/\b(small|medium|large|big|extra)\b/i.test(ranked[0]?.food.name || "")) { query = plain; ranked = rankPhrase(query); }
   // Drop words from the front ("grilled chicken breast" → "chicken breast") until something matches.
   const full = query.split(" ");
   for (let words = full; !ranked.length && words.length > 1;) { words = words.slice(1); query = words.join(" "); ranked = rankPhrase(query); }
   for (let words = full; !ranked.length && words.length > 1;) { words = words.slice(0, -1); query = words.join(" "); ranked = rankPhrase(query); }
+  // "2 cans of kidney beans" means the canned kind.
+  if (/^(can|tin)$/.test(q.box || "") && ranked.length && !/\bcanned\b/i.test(ranked[0].food.name)) {
+    const canned = ranked.findIndex(x => /\bcanned\b/i.test(x.food.name) && x.score >= ranked[0].score - 40);
+    if (canned > 0) { const [hit] = ranked.splice(canned, 1); ranked.unshift({ ...hit, score: ranked[0].score }); }
+  }
   ranked = ranked.slice(0, 6);
   const alts = ranked.map(x => x.food), item = { text: piece.trim(), query, q, alts, ai: 0, amt: 0, sure: true };
   if (alts.length) {
