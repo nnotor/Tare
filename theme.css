@@ -660,3 +660,29 @@ html[data-theme="light"][data-rail] nav button[aria-current="page"] { background
 .tbl.tight tbody th { white-space: normal; }
 .weekgrid { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
 .form > .half:has(+ #floorRow[hidden]) { grid-column: 1 / -1; }
+
+/* Fit to macros, repeats */
+.plateitem { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 2px; }
+.plateamt { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.plateamt input { width: 62px; min-height: 40px; padding: 4px 6px; text-align: right; font-size: 16px; }
+.plateamt span { min-width: 14px; }
+.platelock[aria-pressed="true"] { color: var(--ink); }
+.platelock[aria-pressed="false"] { opacity: .5; }
+.fitrow { display: flex; gap: 8px; margin: 8px 0; }
+.fitrow select { flex: 1 1 0; min-width: 0; min-height: 40px; font-size: 14px; }
+.fitrow .btn { flex: none; }
+.fitnote { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.repmark svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.repfield { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.repfield legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+.repdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.repdays label { display: block; position: relative; }
+.repdays input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.repdays span { display: grid; place-items: center; min-height: 44px; border-radius: 10px; background: var(--raised); color: var(--ink); font-size: 12px; font-weight: 600; }
+.repdays input:checked + span { background: var(--ink); color: var(--bg); }
+.repdays input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.repnext { display: flex; align-items: center; gap: 10px; }
+.repnext input { width: auto; }
+.reprow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.reprow small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.resrow .fooditem b, .plateitem .fooditem b, .reprow b { overflow-wrap: anywhere; }

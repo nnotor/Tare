@@ -27,6 +27,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - An optional expenditure modifier phases in the change in expenditure that usually follows a new goal, about 4% for each 1% per week, over two weeks, before the scale shows it
 - An optional step-informed modifier lets the estimate respond faster when your logged steps change clearly from week to week and your intake and weight agree. Steps are never counted as calories
 - Optional calorie rollover moves what you ate under or over target on finished days into the rest of the week, within 40% of each day's target
+- Optional meal targets give each meal a percentage of the day's calories and macros, and follow high, low, and rollover days
 - Choose the calorie floor the coach respects: standard, a custom floor, or the lowest setting
 - Pick your training type during setup to preset a protein level
 - Lets you leave incomplete days out of the estimate
@@ -44,6 +45,8 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - See search results grouped into Favorites, From your history, My foods and recipes, and Common foods, with the foods you eat first
 - Type with or without accents: "café", "açaí" and "jalapeño" find the same foods as "cafe", "acai" and "jalapeno". If no food matches every word, search shows the closest foods for the other words and says so
 - Tap + on any result to put it on a plate at its remembered amount without leaving search, then log the whole plate at once. The plate stays with its meal if you close the sheet
+- Fit the plate to your macros: Tare works out how much of each food best reaches what is left for the meal, for the day, or for part of it. Lock or type any amount you want to keep, and undo with a tap
+- Repeat a food on the days you choose. Tare logs it once when you open the app that day. Days you do not open Tare are not filled in, and a day holding only small repeats stays out of your averages and expenditure estimate
 - Save a food to Favorites with the heart, and it keeps the amount you chose. Save the same food again at another amount, such as a 12 oz and a 16 oz latte, and each appears as its own favorite
 - Amounts open in grams (ml for drinks). Choose grams, ounces, or servings under **Plan > Log layout > Default food unit**, and switch the unit for any one food as you log it. Foods with no known weight, such as sandwiches, open in servings
 - Enter amounts as decimals or fractions (1/2, 1 1/2, ½), or tap ¼, ⅓, ½, ⅔, or ¾ under the amount
@@ -105,7 +108,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Adapts to compact, foldable, and desktop screens
 - On iPhone Duo's outer screen, follows Apple's layout for side controls: back, forward, and close at the top below the status area, tabs at the bottom, and layouts sized to the space the rail leaves, on either side and in Split View. When the rail is too short for both, back and forward move to the page header
 - Keeps titles and buttons clear of rounded screen corners and the home indicator, and lists the screen size and safe areas iOS reports under **Plan** to help diagnose layout problems on a particular phone
-- Uses one dark theme, whatever your phone's light or dark setting
+- Dark by default, with a light theme and an option to match your phone under **Plan > Log layout**
 - Uses camera zoom, flashlight, and continuous focus when the device allows it
 
 ## Install on iPhone
