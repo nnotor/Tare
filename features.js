@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "46";
+window.TARE_FEATURES_BUILD = "47";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -571,10 +571,10 @@ function stemWord(w) {
 // Common shorthand people type for foods.
 const SHORTHAND = [[/\b(pb\s*&\s*j|pbj|pb\s+and\s+j|pb\s+n\s+j)\b/gi, "peanut butter and jelly sandwich"], [/\bpb\b/gi, "peanut butter"], [/\bblts?\b/gi, "blt sandwich"]];
 // Meals people name in one phrase, written out for Describe as the foods they are made of.
-const MEAL_WORDS = [[/\bhalf\s*(?:and|&|n)\s*half\b/gi, "halfandhalf"], [/\bavocado toasts?\b/gi, "toast with half an avocado"], [/\bfish\s*(?:and|&|n)\s*chips\b/gi, "fried fish, french fries"], [/\bbiscuits?\s*(?:and|&|n)\s*gravy\b/gi, "biscuit with gravy"],
+const MEAL_WORDS = [[/\bhalf\s*(?:and|&|n)\s*half\b/gi, "halfandhalf"], [/\bavocado toasts?\b/gi, "toast with half an avocado"], [/\bfish\s*(?:and|&|n)\s*chips\b/gi, "fried fish, french fries"], [/\b(bacon|sausage|ham)\s*(?:and|&|n)\s*eggs\b(?!\s+(?:and\s+cheese\s+)?(?:sandwich|biscuit|burrito|omelet|muffin|bagel|roll|wrap|taco|croissant|salad|quiche))/gi, "$1, 2 fried eggs"], [/^\s*eggs\s*(?:and|&|n)\s*(bacon|sausage|ham)\b(?!\s+(?:and\s+cheese\s+)?(?:sandwich|biscuit|burrito|omelet|muffin|bagel|roll|wrap|taco|croissant|salad|quiche))/gi, "2 fried eggs, $1"], [/\beggs\s*(?:and|&|n)\s*(bacon|sausage|ham)\b(?!\s+(?:and\s+cheese\s+)?(?:sandwich|biscuit|burrito|omelet|muffin|bagel|roll|wrap|taco|croissant|salad|quiche))/gi, "eggs, $1"], [/\bbiscuits?\s*(?:and|&|n)\s*gravy\b/gi, "biscuit with gravy"],
   [/\b(coffee|tea)\s+with\s+(?:a (?:bit|little|splash) of\s+)?((?:[a-z]+ )?milk|cream|halfandhalf|creamer)\b/gi, "$1 and a splash of $2"]];
 // Dishes missing from the food list and the nearest one that is there. They always carry the closest-match note.
-const NEAR_DISHES = [[/^(chicken )?(tikka masala|butter chicken|korma|vindaloo)$/, "chicken curry"], [/^(impossible|beyond) burgers?$/, "veggie burger on bun"], [/^lobster rolls?$/, "lobster salad"]];
+const NEAR_DISHES = [[/^(chicken )?(tikka masala|butter chicken|korma|vindaloo)$/, "chicken curry"], [/^(impossible|beyond) burgers?$/, "veggie burger on bun"], [/^lobster rolls?$/, "lobster salad"], [/^quest bars?$/, "protein bar"], [/^((chicken|beef|lamb) )?shawarmas?( wrap)?$/, "gyro sandwich"], [/^(spring|summer) rolls?$/, "egg roll meatless"]];
 const expandShorthand = s => SHORTHAND.reduce((t, [re, to]) => t.replace(re, to), String(s || ""));
 function searchQuery(text) {
   const whole = fold(expandShorthand(text).trim()), words = searchTokens(whole), stems = words.map(stemWord);
@@ -2138,8 +2138,8 @@ const UNIT_RE = [
 const PIECE_LOOKS = "raw|fresh|ripe|dried|roasted|salted|unsalted|toasted|whole|plain|red|green|black|white|frozen|seedless|cooked|grilled|boiled|steamed|small|medium|large|baby";
 const PIECES = [["almonds?", 1.2], ["cashews?", 1.6], ["peanuts?", 1], ["hazelnuts?", 1.4], ["macadamias?(?: nuts?)?", 2.6], ["pistachios?", .7], ["walnuts?(?: halves| half)?", 2], ["pecans?(?: halves| half)?", 1.5],
   ["grapes?", 5], ["strawberr(?:y|ies)", 12], ["blueberr(?:y|ies)", 1.4], ["raspberr(?:y|ies)", 1.9], ["blackberr(?:y|ies)", 5], ["cherr(?:y|ies)", 8.2], ["(?:cherry|grape) tomato(?:es)?", 17], ["olives?", 4], ["dates?", 7.1], ["medjool dates?", 24], ["prunes?", 9.5], ["raisins?", .5],
-  ["baby carrots?|carrot sticks?", 10], ["celery sticks?", 4], ["mushrooms?", 18], ["asparagus(?: spears?)?", 16], ["brussels? sprouts?", 19], ["(?:garlic|garlic cloves?|cloves? garlic)", 3],
-  ["(?:potato )?(?:chips?|crisps?)", 2], ["tortilla chips?", 2.8], ["(?:french )?fries|french fry", 5], ["crackers?|saltines?|saltine crackers?", 3], ["pretzels?", 1.5], ["marshmallows?", 7.2], ["shrimps?|prawns?", 12], ["corn yellow kernels on cob cooked", 100], ["mozzarella part skim", 28], ["(?:california|sushi|tuna|salmon|avocado|cucumber|philadelphia|spicy tuna)(?: sushi)? roll", 180]
+  ["baby carrots?|carrot sticks?", 10], ["celery sticks?", 4], ["mushrooms?", 18], ["asparagus(?: cooked boiled)?(?: spears?)?", 16], ["brussels? sprouts?", 19], ["(?:garlic|garlic cloves?|cloves? garlic)", 3],
+  ["(?:potato )?(?:chips?|crisps?)", 2], ["tortilla chips?", 2.8], ["(?:french )?fries|french fry", 5], ["crackers?|saltines?|saltine crackers?", 3], ["pretzels?", 1.5], ["marshmallows?", 7.2], ["shrimps?|prawns?", 12], ["fried onion rings?", 16], ["(?:sweet )?potato tots?", 7.9], ["sweet potato fries", 5], ["candy gummy", 2.3], ["mars m&m's milk chocolate candies", .9], ["corn yellow kernels on cob cooked", 100], ["mozzarella part skim", 28], ["(?:california|sushi|tuna|salmon|avocado|cucumber|philadelphia|spicy tuna)(?: sushi)? roll", 180]
 ].map(([w, g]) => [new RegExp(`^(?:(?:${PIECE_LOOKS}) )*(?:${w})$`), g]);
 function pieceGrams(text, q) {
   const t = String(text).trim();
@@ -2222,10 +2222,13 @@ function readAmount(text) {
   return { q, food: s };
 }
 // Everyday words mapped to how food databases name them.
-const WORD_SWAPS = [[/\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\b(french )?fries\b/g, "french fries"], [/^\s*(green |black )?olives?\s*$/, "ripe olives"], [/\bspuds?\b/g, "potato"], [/\b(red|white) wine\b(?! vinegar)/g, "table wine $1"], [/^\s*wine\s*$/, "table wine red"],
+const WORD_SWAPS = [[/(?<!french )\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\b(french )?fries\b/g, "french fries"], [/^\s*asparagus( spears?)?\s*$/, "asparagus cooked boiled"], [/\bsweet potato french fries\b/g, "sweet potato fries"], [/^\s*(green |black )?olives?\s*$/, "ripe olives"], [/\bspuds?\b/g, "potato"], [/\b(red|white) wine\b(?! vinegar)/g, "table wine $1"], [/^\s*wine\s*$/, "table wine red"],
   [/\bomelettes?\b/g, "omelet"], [/\bcorn on the cob\b|\bears? of corn\b/g, "corn yellow kernels on cob cooked"], [/\bm\s*&\s*m'?s?\b/g, "mars m&m's milk chocolate candies"], [/\boreos?\b/g, "cookie chocolate sandwich"], [/^\s*(chicken (fettuccine )?alfredo)\s*$/, "pasta cream sauce poultry"], [/^\s*(green |garden |mixed )?salad\s*$/, "mixed salad greens"], [/\b(steamed|mixed) (vegetables|veggies)\b/g, "vegetables mixed frozen cooked"], [/^\s*(tap |ice |iced )?water\s*$/, "water tap drinking"],
   [/\b(sparkling water|seltzer( water)?|club soda)\b/g, "water carbonated"], [/^\s*nutella\s*$/, "chocolate hazelnut spread"], [/\bpop ?tarts?\b/g, "toaster pastries fruit frosted"], [/\b(instant ramen|cup (of )?noodles?|cup ramen)\b/g, "soup ramen noodle"],
-  [/^\s*chips\s*$/, "potato chips"], [/^\s*protein powder\s*$/, "whey protein"], [/^\s*pitas?( bread)?\s*$/, "bread pita"], [/\bstring cheese\b/g, "mozzarella part skim"], [/\bmilkshakes?\b/g, "milk shake"], [/^\s*stir fry\s*$/, "stir fry vegetables"], [/\bhalfandhalf\b/g, "half and half cream"], [/\bhotdogs?\b/g, "hot dog"]];
+  [/^\s*chips\s*$/, "potato chips"], [/^\s*protein powder\s*$/, "whey protein"], [/^\s*pitas?( bread)?\s*$/, "bread pita"], [/\bstring cheese\b/g, "mozzarella part skim"], [/\bmilkshakes?\b/g, "milk shake"], [/^\s*stir fry\s*$/, "stir fry vegetables"], [/\bhalfandhalf\b/g, "half and half cream"], [/\bhotdogs?\b/g, "hot dog"],
+  [/^\s*couscous\s*$/, "couscous cooked"], [/\btater tots?\b/g, "potato tots"], [/\bkit ?kats?\b/g, "kit kat wafer bar"], [/\bgumm(y|ies)( bears?| worms?)?\b/g, "candy gummy"], [/\b(white claws?|hard seltzers?)\b/g, "hard seltzer"], [/^\s*apple juice\s*$/, "apple juice 100%"],
+  [/^\s*blueberry muffins?\s*$/, "muffins blueberry commercially prepared"], [/^\s*sour cream\s*$/, "sour cream regular"], [/^\s*(cafe )?mocha\s*$/, "coffee cafe mocha"], [/^\s*(cherry|grape) tomato(es)?\s*$/, "tomatoes grape raw"], [/^\s*onion rings?\s*$/, "fried onion rings"], [/^\s*rice\s*$/, "white rice"], [/^\s*ground beef\s*$/, "ground beef 80% cooked"], [/^\s*turkey breast\s*$/, "turkey breast meat only cooked roasted"],
+  [/\b(spaghetti|pasta) bolognese\b/g, "pasta with tomato based sauce and meat"], [/^\s*(chipotle|burrito) bowls?\s*$/, "burrito bowl"]];
 // Grams per milliliter for foods whose entry has no cup or spoon measure. Used only as a flagged guess.
 const DENSITY = [[/\b(rolled oats|oats|oatmeal|granola|muesli)\b.*\b(dry|rolled|old fashioned|steel cut|quick)\b|^oats\b/, .34], [/\b(cereal|flakes|puffed|crisps?)\b/, .15], [/\bflour\b/, .52], [/\bcocoa\b/, .35], [/\b(protein|whey|casein)\b.*\bpowder|\bwhey\b/, .4], [/\bsugars?, brown\b|\bbrown sugar/, .92], [/\bsugar\b/, .83], [/\b(honey|syrup|molasses)\b/, 1.4], [/\b(peanut|almond|cashew|nut|seed) butter|\btahini\b/, 1.07], [/\b(oil|ghee)\b/, .91], [/\bbutter\b/, .95], [/\b(rice|quinoa|couscous|lentils?|beans?|chickpeas?)\b.*\b(raw|dry|uncooked)\b/, .78], [/\b(rice|quinoa|couscous|beans?|lentils?|chickpeas?)\b/, .7], [/\b(pasta|noodles?|macaroni|spaghetti)\b/, .58], [/\b(almonds?|walnuts?|cashews?|peanuts?|pecans?|nuts?|pistachios?)\b/, .58], [/\bcheese\b.*\b(shredded|grated)\b|\bparmesan\b/, .47], [/\b(spinach|lettuce|greens|kale|arugula)\b/, .13], [/\b(berr(y|ies)|grapes?|cherr(y|ies))\b/, .62], [/\b(milk|juice|water|broth|stock|yogurt|kefir|cream|soup|coffee|tea|beverage|drink|soda|cola|beer|wine)\b/, 1.02]];
 // Drinks and other liquids weigh about 1 g per ml, so a volume converts reliably for them.
@@ -2310,6 +2313,10 @@ function convertAmount(f, q) {
     if (q.ml) return p?.ml && !/\bwhipped\b/i.test(f.portion) ? { amt: q.ml * p.g / p.ml, sure: true } : { amt: q.ml * densityGuess(f.name), sure: liquidDensity(f.name) };
     if (!given && f.typical) return { amt: f.typical, sure: true };
     if (q.each) return { amt: n * q.each, sure: true };
+    // No amount typed means the listed serving as a whole ("2 slices", "5 tomatoes"), but never a whole roast or turkey breast.
+    if (p && !given && !q.cw) return { amt: p.g > 700 ? 100 : p.g, sure: true };
+    // "6 onion rings" is not six restaurant orders.
+    if (p && given && !q.cw && (p.g > 700 || n > 1 && /\b(order|bag|pouch)\b/i.test(f.portion))) return { amt: n * p.g, sure: false };
     // "1 cup" or "1 serving" says nothing about the weight of one piece, so a bare count is only a guess.
     if (p && given && !q.cw && (p.ml || !p.word || /^(serving|standard|nlea|cup|package|container)$/.test(p.word))) return { amt: n / (p.count || 1) * p.g, sure: false };
     if (p) return { amt: n / (p.count || 1) * p.g, sure: !q.cw || !given || stemWord(q.cw) === p.word };
@@ -2320,7 +2327,7 @@ function convertAmount(f, q) {
   if (q.each && w?.unit === "g") return { amt: n * q.each / w.amt, sure: true };
   if (q.g) return s.g ? { amt: q.g / s.g, sure: true } : s.ml ? { amt: q.g / (s.ml * densityGuess(f.name)), sure: false } : { amt: 1, sure: false };
   if (q.ml) return s.ml ? { amt: q.ml / s.ml, sure: true } : s.g ? { amt: q.ml * densityGuess(f.name) / s.g, sure: false } : { amt: 1, sure: false };
-  if (s.word) return { amt: n / (s.count || 1), sure: true };
+  if (s.word) return { amt: given || q.cw ? n / (s.count || 1) : 1, sure: true };
   // "2 beers" and "a latte" mean whole drinks when the serving is a full drink.
   if (!q.cw && w?.unit === "ml" && w.amt >= 200) return { amt: n, sure: true };
   return { amt: n, sure: !given };
