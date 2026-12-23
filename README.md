@@ -37,7 +37,7 @@ Everything is free. There are no subscriptions, paywalls, or accounts.
 - Scan EAN-13, EAN-8, UPC-A, and UPC-E barcodes with the live camera or a photo
 - Look up new products through Open Food Facts and review the values before logging
 - Read nutrition labels from a photo on your device, in English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, or Polish, including European per-100 g labels that list salt instead of sodium
-- Search more than 7,500 USDA foods on your device, even offline or on a VPN, each with 35 nutrients
+- Search more than 12,000 USDA foods on your device, even offline or on a VPN, from single ingredients to everyday dishes like pad thai and sushi, with up to 35 nutrients
 - Logging a food you have eaten before starts at the amount you usually have at that meal, so two bananas every morning stays two bananas
 - Get typo-tolerant autocomplete and smart suggestions based on what you usually eat at each meal
 - Open search on your favorites, the foods you usually eat around this time of day, and your latest foods, each at the amount you logged last
@@ -161,7 +161,7 @@ Accurate food logging and regular weigh-ins produce the best estimates.
 - [ZXing](https://github.com/zxing-js/library) for barcode reading
 - [Tesseract.js](https://github.com/naptha/tesseract.js) for label reading
 - [Open Food Facts](https://world.openfoodfacts.org/) for barcode product data
-- [USDA FoodData Central](https://fdc.nal.usda.gov/) Foundation Foods and SR Legacy data for on-device food search
+- [USDA FoodData Central](https://fdc.nal.usda.gov/) Foundation Foods, SR Legacy, and FNDDS survey data for on-device food search
 - A service worker for offline use
 
 ## Disclaimer

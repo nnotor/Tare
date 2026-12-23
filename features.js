@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "44";
+window.TARE_FEATURES_BUILD = "45";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -581,7 +581,9 @@ function fuzzyHit(word, tokens) {
 }
 // Whole words beat prefixes, and a match on the first word of a name beats one later in it.
 function matchScore(lower, tokens, stems, joined, q, fuzzy) {
-  let score = lower.startsWith(q.whole) || joined.startsWith(q.phrase) ? 40 : 0;
+  // "Fried eggplant" only starts like "fried egg", so it gets less than a name that starts with the whole words.
+  const whole = (text, start) => text.startsWith(start) ? /^[a-z0-9]/.test(text.slice(start.length)) && q.words.length > 1 ? 5 : 40 : 0;
+  let score = Math.max(whole(lower, q.whole), whole(joined, q.phrase));
   for (let i = 0; i < q.words.length; i++) {
     const w = q.words[i], st = q.stems[i];
     if (tokens[0] === w || stems[0] === st) score += 70;
@@ -622,7 +624,7 @@ function rankFoodsLoose(query) {
 }
 function rankFoodsFor(q) {
   const usual = smartFoods(M.meal, 60), boost = new Map(usual.map((f, i) => [f.name, 26 - Math.min(i, 20)])), seen = new Set(), ranked = [];
-  for (const food of [...S.custom, ...usual.filter(f => !foodDbNames.has(f.name)), ...FOODS]) {
+  for (const food of [...S.custom, ...usual.filter(f => !dbEntry(f)), ...FOODS]) {
     const plain = `n:${food.name}|${food.serv}`, key = food.barcode ? `b:${food.barcode}` : plain;
     if (seen.has(key)) continue;
     seen.add(key); seen.add(plain);
@@ -669,6 +671,14 @@ function smartFoods(meal, limit = 10) {
 }
 /* On-device USDA food database. Searches never leave the phone. */
 let foodDb = null, foodDbNames = new Map(), foodDbLoad = null, foodDbFailed = false;
+// The database entry a logged food came from. Your own food can share a name ("Lasagna"), so the serving has to give a weight
+// and the calories have to agree.
+function dbEntry(f) {
+  const e = f && foodDbNames.get(f.name), w = e ? parseServing(f.serv) : null;
+  if (!w || w.unit === "ml") return null;
+  const want = e.row[1] * w.amt * (w.unit === "oz" ? SERVING_UNITS.oz : 1) / 100;
+  return Math.abs(num(f.kcal) - want) <= Math.max(1.5, want * .05) ? e : null;
+}
 function dbFood(entry) {
   if (entry.food) return entry.food;
   const r = entry.row, n = {};
@@ -688,7 +698,9 @@ function loadFoodDb() {
   if (foodDb) return Promise.resolve(foodDb);
   return foodDbLoad || (foodDbLoad = fetch("foods.json").then(r => { if (!r.ok) throw new Error("food database"); return r.json(); }).then(data => {
     if (!Array.isArray(data.foods)) throw new Error("food database");
-    foodDb = data.foods.map(row => { if (/RACC|NLEA/.test(row[5])) row[5] = row[5].replace(/(\S)\s+1 NLEA serving$/i, "$1").replace(/\s*NLEA serving/i, " serving").replace(/\bRACC\b/, "standard serving"); const tokens = searchTokens(row[0]), stems = tokens.map(stemWord); return { row, lower: String(row[0]).toLowerCase(), tokens, stems, joined: stems.join(" "), food: null }; });
+    // Rows from data.survey[0] on are USDA survey foods: everyday dishes first, then plain foods the other rows already cover in detail.
+    const [dishes, basics] = data.survey || [Infinity, Infinity];
+    foodDb = data.foods.map((row, i) => { if (/RACC|NLEA/.test(row[5])) row[5] = row[5].replace(/(\S)\s+1 NLEA serving$/i, "$1").replace(/\s*NLEA serving/i, " serving").replace(/\bRACC\b/, "standard serving"); const tokens = searchTokens(row[0]), stems = tokens.map(stemWord); return { row, lower: String(row[0]).toLowerCase(), tokens, stems, joined: stems.join(" "), survey: i >= basics ? 2 : i >= dishes ? 1 : 0, food: null }; });
     foodDbNames = new Map(foodDb.map(e => [e.row[0], e]));
     foodDbFailed = false;
     refreshFoodSearch();
@@ -696,10 +708,11 @@ function loadFoodDb() {
   }).catch(e => { foodDbLoad = null; foodDbFailed = true; refreshFoodSearch(); throw e; }));
 }
 // Everyday versions of foods appear before less common USDA variations.
-const COMMON_DB_FOODS = new Set(["rice, white, long-grain, regular, enriched, cooked", "rice, brown, long-grain, cooked (includes foods for usda's food distribution program)", "egg, whole, raw, fresh", "egg, whole, cooked, hard-boiled", "chicken, broilers or fryers, breast, meat only, cooked, roasted", "fish, salmon, atlantic, farmed, cooked, dry heat", "sweet potato, cooked, baked in skin, flesh, without salt", "potatoes, baked, flesh and skin, without salt", "milk, whole, 3.25% milkfat, with added vitamin d", "milk, reduced fat, fluid, 2% milkfat, with added vitamin a and vitamin d", "oil, olive, salad or cooking", "butter, salted", "bread, white, commercially prepared (includes soft bread crumbs)", "bread, whole-wheat, commercially prepared", "bread, white, commercially prepared, toasted", "bread, whole-wheat, commercially prepared, toasted", "pasta, cooked, enriched, without added salt", "beef, ground, 90% lean meat / 10% fat, patty, cooked, broiled", "beef, ground, 80% lean meat / 20% fat, patty, cooked, broiled", "apples, gala, with skin, raw", "oranges, raw, all commercial varieties", "avocados, raw, all commercial varieties", "broccoli, cooked, boiled, drained, without salt", "spinach, raw", "tomatoes, red, ripe, raw, year round average", "peanut butter, smooth style, without salt", "yogurt, greek, plain, nonfat", "bananas, raw"]);
+const COMMON_DB_FOODS = new Set(["rice, white, long-grain, regular, enriched, cooked", "rice, brown, long-grain, cooked (includes foods for usda's food distribution program)", "egg, whole, raw, fresh", "egg, whole, cooked, hard-boiled", "chicken, broilers or fryers, breast, meat only, cooked, roasted", "fish, salmon, atlantic, farmed, cooked, dry heat", "sweet potato, cooked, baked in skin, flesh, without salt", "potatoes, baked, flesh and skin, without salt", "milk, whole, 3.25% milkfat, with added vitamin d", "milk, reduced fat, fluid, 2% milkfat, with added vitamin a and vitamin d", "oil, olive, salad or cooking", "butter, salted", "bread, white, commercially prepared (includes soft bread crumbs)", "bread, whole-wheat, commercially prepared", "bread, white, commercially prepared, toasted", "bread, whole-wheat, commercially prepared, toasted", "pasta, cooked, enriched, without added salt", "beef, ground, 90% lean meat / 10% fat, patty, cooked, broiled", "beef, ground, 80% lean meat / 20% fat, patty, cooked, broiled", "apples, gala, with skin, raw", "oranges, raw, all commercial varieties", "avocados, raw, all commercial varieties", "broccoli, cooked, boiled, drained, without salt", "spinach, raw", "tomatoes, red, ripe, raw, year round average", "peanut butter, smooth style, without salt", "yogurt, greek, plain, nonfat", "bananas, raw", "tea, hot, leaf, black"]);
 const PROCESSED_FOOD = /\b(dehydrated|powder|dry mix|mix|meatless|imitation|substitute|formulated|babyfood|concentrate|frozen mixture)\b/;
 const RESTAURANT_FOOD = /\b(restaurant|fast foods?|mcdonald'?s|burger king|kfc|wendy'?s|subway|taco bell|pizza hut|domino'?s|papa john'?s|denny'?s|applebee'?s|popeyes|chick-fil-a|carl'?s jr|dairy queen|starbucks|panera)\b/;
 const BRAND_NAME = /\b(?!USDA)[A-Z][A-Z'&-]{3,}/;
+const MADE_FROM = /\b(cream cheese|sauce|dip|fondue|sandwich|batter|filling|shell|mix|topping|spread|dressing|bar|baby|vegetarian|vegetables?)\b/;
 function quickFoodScore(entry, q) {
   return matchScore(entry.lower, entry.tokens, entry.stems, entry.joined, q, false);
 }
@@ -710,6 +723,12 @@ function adjustFoodScore(entry, score, q) {
   if (COMMON_DB_FOODS.has(entry.lower) && (entry.tokens[0]?.startsWith(q.words[0]) || entry.stems[0] === q.stems[0])) out += 130;
   if (RESTAURANT_FOOD.test(entry.lower) && !RESTAURANT_FOOD.test(q.whole)) out -= 10;
   if (BRAND_NAME.test(entry.row[0])) out -= 10;
+  // The survey's plain foods ("Spinach, cooked") repeat foods that are already here with fuller data.
+  // An exact name wins, and a sauce, sandwich, or mixed drink waits until it is asked for.
+  const exact = entry.survey && entry.joined === q.phrase;
+  if (exact) out += 10;
+  if (entry.survey === 2 && !exact) out -= 14;
+  if (entry.survey && !exact) { const made = entry.lower.match(MADE_FROM); if (made && !q.whole.includes(made[1])) out -= 45; if (/ and /.test(entry.lower) && !/\band\b|&/.test(q.whole)) out -= 12; }
   if (odd && !q.whole.includes(odd[1])) out -= 8;
   if (/mature seeds, raw/.test(entry.lower) && !/\b(raw|dry|dried|uncooked)\b/.test(q.whole)) out -= 14;
   return out;
@@ -1980,7 +1999,7 @@ function richFoods() {
   const found = [], dv = (RICH.find(n => n[0] === richKey) || RICH[0])[3];
   for (const entry of foodDb) {
     const r = entry.row, v = richValue(r, richKey);
-    if (!(v > 0) || RICH_SKIP.test(entry.lower) || branded(r[0])) continue;
+    if (!(v > 0) || entry.survey || RICH_SKIP.test(entry.lower) || branded(r[0])) continue;
     if (richBasis === "kcal" && !(r[1] >= 20)) continue;
     // A normal portion has to give a real share of the day, which drops herbs, sauces, and garnishes.
     if (v * (r[6] > 0 ? r[6] : 100) / 100 < dv * .1) continue;
@@ -2196,7 +2215,7 @@ function readAmount(text) {
   return { q, food: s };
 }
 // Everyday words mapped to how food databases name them.
-const WORD_SWAPS = [[/\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\b(french )?fries\b/g, "french fries"], [/^\s*(green |black )?olives?\s*$/, "ripe olives"], [/\bspuds?\b/g, "potato"], [/\b(red|white) wine\b(?! vinegar)/g, "table wine $1"], [/^\s*wine\s*$/, "table wine red"], [/^\s*hot ?dogs?\s*$/, "frankfurter"], [/^\s*oatmeal\s*$/, "oats cooked with water"]];
+const WORD_SWAPS = [[/\btoast\b/g, "toasted bread"], [/\boj\b/g, "orange juice"], [/\bpb\b/g, "peanut butter"], [/\bevoo\b/g, "olive oil"], [/\bcoke\b/g, "cola"], [/\b(french )?fries\b/g, "french fries"], [/^\s*(green |black )?olives?\s*$/, "ripe olives"], [/\bspuds?\b/g, "potato"], [/\b(red|white) wine\b(?! vinegar)/g, "table wine $1"], [/^\s*wine\s*$/, "table wine red"], [/\bhotdogs?\b/g, "hot dog"]];
 // Grams per milliliter for foods whose entry has no cup or spoon measure. Used only as a flagged guess.
 const DENSITY = [[/\b(rolled oats|oats|oatmeal|granola|muesli)\b.*\b(dry|rolled|old fashioned|steel cut|quick)\b|^oats\b/, .34], [/\b(cereal|flakes|puffed|crisps?)\b/, .15], [/\bflour\b/, .52], [/\bcocoa\b/, .35], [/\b(protein|whey|casein)\b.*\bpowder|\bwhey\b/, .4], [/\bsugars?, brown\b|\bbrown sugar/, .92], [/\bsugar\b/, .83], [/\b(honey|syrup|molasses)\b/, 1.4], [/\b(peanut|almond|cashew|nut|seed) butter|\btahini\b/, 1.07], [/\b(oil|ghee)\b/, .91], [/\bbutter\b/, .95], [/\b(rice|quinoa|couscous|lentils?|beans?|chickpeas?)\b.*\b(raw|dry|uncooked)\b/, .78], [/\b(rice|quinoa|couscous|beans?|lentils?|chickpeas?)\b/, .7], [/\b(pasta|noodles?|macaroni|spaghetti)\b/, .58], [/\b(almonds?|walnuts?|cashews?|peanuts?|pecans?|nuts?|pistachios?)\b/, .58], [/\bcheese\b.*\b(shredded|grated)\b|\bparmesan\b/, .47], [/\b(spinach|lettuce|greens|kale|arugula)\b/, .13], [/\b(berr(y|ies)|grapes?|cherr(y|ies))\b/, .62], [/\b(milk|juice|water|broth|stock|yogurt|kefir|cream|soup|coffee|tea|beverage|drink|soda|cola|beer|wine)\b/, 1.02]];
 // Drinks and other liquids weigh about 1 g per ml, so a volume converts reliably for them.
@@ -2223,7 +2242,10 @@ function splitDish(piece) {
   const parts = piece.split(/\s+(?:and|with|w\/|plus|&)\s+/);
   if (parts.length < 2) return [piece];
   const whole = cleanFoodWords(readAmount(piece).food), top = whole ? rankFoods(whole)[0] : null;
-  if (top && /\b(and|with|&)\b/i.test(top.name)) return [piece];
+  // In "pancakes with syrup" the dish comes first, so a syrup or a candy is not the whole of it.
+  const lead = top && searchTokens(top.name)[0], first = searchTokens(cleanFoodWords(readAmount(parts[0]).food)).map(stemWord);
+  const dish = !/\swith\s/.test(piece) || first.some(w => stemWord(lead || "").startsWith(w) || w.startsWith(stemWord(lead || "-")));
+  if (top && dish && /\b(and|with|&)\b/i.test(top.name)) return [piece];
   return parts;
 }
 function splitFoodText(text, recipe) {
@@ -2294,7 +2316,7 @@ function convertAmount(f, q) {
 function rankPhrase(query) {
   const words = query.split(" "), best = new Map(), orders = [query];
   if (words.length > 1) orders.push([words[words.length - 1], ...words.slice(0, -1)].join(" "));
-  for (const text of orders) for (const x of rankFoodsScored(text)) { const k = foodKey(x.food), had = best.get(k); if (!had || x.score > had.score) best.set(k, x); }
+  for (const text of orders) for (const x of rankFoodsScored(text)) { const k = foodKey(x.food), had = best.get(k); if (text !== query) x.score -= 6; if (!had || x.score > had.score) best.set(k, x); }
   return [...best.values()].sort((a, b) => b.score - a.score);
 }
 function matchPiece(piece, recipe) {
@@ -2469,11 +2491,11 @@ function servingWeight(f) {
   const w = parseServing(f.serv);
   if (!w) { const g = COMMON_WEIGHTS[`${f.name}|${f.serv}`]; return g ? { amt: g, unit: f.name === "Coffee, black" ? "ml" : "g" } : null; }
   if (w.unit === "ml") return { amt: w.amt, unit: "ml" };
-  if (w.unit === "oz") return isDrink(f.name) && !foodDbNames.has(f.name) ? { amt: w.amt * 29.5735, unit: "ml" } : { amt: w.amt * SERVING_UNITS.oz, unit: "g" };
+  if (w.unit === "oz") return isDrink(f.name) && !dbEntry(f) ? { amt: w.amt * 29.5735, unit: "ml" } : { amt: w.amt * SERVING_UNITS.oz, unit: "g" };
   return { amt: w.amt, unit: "g" };
 }
 function dbPortion(f) {
-  const e = f && !f.db ? foodDbNames.get(f.name) : null;
+  const e = f && !f.db ? dbEntry(f) : null;
   if (e && e.row[5] && e.row[6] > 0) return { portion: e.row[5], portionGrams: e.row[6] };
   // A food last logged by weight ("150 g") still offers its usual serving ("1 medium").
   const own = f && !f.db ? savedFood(f.name) || FOODS.find(x => x.name === f.name) : null, w = own && own.serv !== f.serv && !bareWeight(own.serv) ? servingWeight(own) : null;
