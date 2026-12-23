@@ -1,5 +1,5 @@
 /* Tare feature module: coaching programs, recipes, label scanning, tracking, and insights. */
-window.TARE_FEATURES_BUILD = "41";
+window.TARE_FEATURES_BUILD = "42";
 // A page from an older release cannot safely run this code, so reload it into the matching version.
 if (window.TARE_BUILD !== window.TARE_FEATURES_BUILD && !window.repairTareBuild) {
   try {
@@ -655,7 +655,7 @@ function smartFoods(meal, limit = 10) {
       score.set(e.name, hit);
     }
   }
-  return [...score.values()].sort((a, b) => b.s - a.s).slice(0, limit).map(x => x.f);
+  return [...score.values()].sort((a, b) => b.s - a.s).slice(0, limit).map(x => currentFood(x.f, true));
 }
 /* On-device USDA food database. Searches never leave the phone. */
 let foodDb = null, foodDbNames = new Map(), foodDbLoad = null, foodDbFailed = false;
@@ -716,7 +716,7 @@ function searchFoodDb(q) {
 }
 function dbChooserHTML(f) {
   const grams = usualAmount(f), pref = amtUnit(), hasPortion = !!(f.portion && f.portionGrams), u = pref === "oz" ? "oz" : pref === "serv" && hasPortion ? "portion" : "g";
-  const amount = u === "portion" ? +(grams ? grams / f.portionGrams : 1).toFixed(2) : u === "oz" ? +((grams || 100) / SERVING_UNITS.oz).toFixed(1) : Math.round(grams || 100);
+  const amount = u === "portion" ? +(grams ? grams / f.portionGrams : 1).toFixed(2) : u === "oz" ? +((grams || 100) / SERVING_UNITS.oz).toFixed(1) : unitRound("w", grams || 100);
   return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${amount}"></label><label>Unit<select id="qtyUnit" data-prev="${u}">${opt("g", "grams", u)}${opt("oz", "ounces", u)}${hasPortion ? `<option value="portion" ${u === "portion" ? "selected" : ""}>${esc(f.portion)} (${f.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div><div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${foodManageLinks(f)}<div id="microInfo"></div>`;
 }
 function dbGrams() {
@@ -761,6 +761,13 @@ function cleanFavs(list) {
   if (!Array.isArray(list)) return [];
   return list.filter(x => x && String(x.name || "").trim()).slice(0, FAV_MAX).map(x => ({ ...cleanIngredient(x), qty: Number(x.qty) > 0 ? safeNumber(x.qty, .01, 1000, 1) : 1 })).map(({ db, ...x }) => x);
 }
+// A food you saved and later edited uses its saved numbers, scaled to the amount it was logged or favorited at.
+function currentFood(f, swap) {
+  const own = savedFood(f.name); if (!own) return f;
+  const a = servingWeight(f), b = servingWeight(own), k = f.serv === own.serv ? 1 : a && b && a.unit === b.unit ? a.amt / b.amt : 0;
+  if (!k) return swap ? amountFood(own) : f;
+  return { ...f, kcal: own.kcal * k, p: own.p * k, c: own.c * k, f: own.f * k, n: own.n ? scaleN(own.n, k) : undefined };
+}
 // Every food logged in the last 180 days. Each food carries the amount you usually have in this context:
 // the latest amount logged in this meal, or near this time of day when meals are off, else the latest amount.
 function foodHistory() {
@@ -780,7 +787,7 @@ function foodHistory() {
       if (inContext && at > h.ctxAt) { h.ctxAt = at; h.usual = food(); }
     });
   }
-  for (const h of map.values()) h.food = h.usual || h.latest;
+  for (const h of map.values()) h.food = currentFood(h.usual || h.latest, true);
   if (M) M.hist = map;
   return map;
 }
@@ -823,7 +830,7 @@ function searchResultsHTML() {
     const shown = open.has(key) ? foods : foods.slice(0, show), more = foods.length - shown.length;
     return `<section class="ressec" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${shown.map(row).join("")}${more > 0 ? `<button type="button" class="resmore" data-pro="resmore" data-s="${key}">Show ${more} more</button>` : ""}</section>`;
   };
-  const favs = favorites().map(x => amountFood(x, x.qty)), hist = [...foodHistory().values()];
+  const favs = favorites().map(x => amountFood(currentFood(x), x.qty)), hist = [...foodHistory().values()];
   const dupName = name => favs.filter(f => f.name === name).length > 1, favAmount = f => `${f.lastQty && f.lastQty !== 1 ? `${+f.lastQty.toFixed(2)} × ` : ""}${f.serv}`;
   if (!typed) {
     favs.forEach(f => taken.add(f.name));
@@ -1036,6 +1043,8 @@ function parseServing(text) {
     if (u === "l") return { amt: v * 1000, unit: "ml" };
     return { amt: v, unit: u.startsWith("g") ? "g" : u };
   }).filter(x => x.amt > 0);
+  // A weight in closing parentheses is the total: "6 cracker 1 cracker = 6.5g (39 g)".
+  if (hits.length > 1 && /\(\s*[\d.,]+\s*(g|ml)\s*\)\s*$/i.test(String(text))) return hits[hits.length - 1];
   return hits.find(x => x.unit !== "oz") || hits[0] || null;
 }
 const servIds = () => $("#sserv") ? { s: "#sserv", k: "#sk", p: "#sp", c: "#sc", f: "#sf" } : $("#cserv") ? { s: "#cserv", k: "#ck", p: "#cp", c: "#cc", f: "#cf" } : null;
@@ -2387,13 +2396,17 @@ const COMMON_WEIGHTS = {
   "Ice cream, vanilla|1/2 cup": 66, "Chocolate chip cookie|1 medium": 30, "Popcorn, air-popped|3 cups": 24, "Pizza, cheese|1 slice": 107, "Pizza, pepperoni|1 slice": 111, "Coffee, black|1 cup": 237
 };
 const bareWeight = serv => /^\s*[\d.,]+\s*(kg|grams?|g|ml|l|oz)\s*$/i.test(serv || "");
+// Drinks list ounces by volume. Foods packed in or made with a liquid are still weighed.
+const DRINK = /\b(milk|juice|coffee|tea|latte|cappuccino|espresso|mocha|soda|cola|beer|lager|ale|wine|cider|lemonade|smoothie|shake|kombucha|water|drink|beverages?|vodka|whiske?y|rum|gin|broth|kefir)\b/i;
+const NOT_DRINK = /\b(in|with) (water|juice|broth)\b|\bmilk chocolate\b|\b(powder|dry|dried|sandwich|cheese|yogurt|ice cream|cookies?|cake|bread|cereal|cand(y|ies)|pudding|pie|bar|butter|jelly)\b/i;
+const isDrink = name => DRINK.test(name) && !NOT_DRINK.test(name);
 // The weight of one serving when its text gives one, such as "1 scoop (30 g)" or "240 ml". Drinks in ounces are fluid ounces.
 function servingWeight(f) {
   if (!f || f.db) return null;
   const w = parseServing(f.serv);
   if (!w) { const g = COMMON_WEIGHTS[`${f.name}|${f.serv}`]; return g ? { amt: g, unit: f.name === "Coffee, black" ? "ml" : "g" } : null; }
   if (w.unit === "ml") return { amt: w.amt, unit: "ml" };
-  if (w.unit === "oz") return densityGuess(f.name) >= 1 ? { amt: w.amt * 29.5735, unit: "ml" } : { amt: w.amt * SERVING_UNITS.oz, unit: "g" };
+  if (w.unit === "oz") return isDrink(f.name) && !foodDbNames.has(f.name) ? { amt: w.amt * 29.5735, unit: "ml" } : { amt: w.amt * SERVING_UNITS.oz, unit: "g" };
   return { amt: w.amt, unit: "g" };
 }
 function dbPortion(f) {
@@ -2413,7 +2426,7 @@ function servAmountInfo(f, q) {
 }
 function servChooserHTML(f) {
   const sw = servingWeight(f), db = sw?.unit === "g" ? dbPortion(f) : null, pref = amtUnit();
-  const u = pref === "g" && sw ? "w" : pref === "oz" && sw?.unit === "g" ? "oz" : pref === "serv" && db && bareWeight(f.serv) ? "portion" : "serv";
+  const u = pref === "g" && sw ? "w" : pref === "oz" && sw?.unit === "g" ? "oz" : pref === "serv" && db && (bareWeight(f.serv) || /^[\d.]+ × /.test(f.serv)) ? "portion" : "serv";
   const keep = u === "serv" && !f.lastQty && $("#qtyUnit")?.value === "serv", q = f.lastQty ? +f.lastQty.toFixed(3) : keep ? Math.max(0, num($("#qty")?.value, 1)) || 1 : 1;
   const shown = String(u === "serv" ? q : unitRound(u, q * perServing(f, u)));
   return `<div class="dbamount"><label>Amount<input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${shown}" data-u="${u}" data-v="${shown}" data-q="${q}" aria-label="Amount"></label><label>Unit<select id="qtyUnit" aria-label="Unit" data-prev="${u}"><option value="serv" ${u === "serv" ? "selected" : ""}>× ${esc(f.serv)}</option>${sw ? opt("w", sw.unit === "ml" ? "ml" : "grams", u) : ""}${sw?.unit === "g" ? opt("oz", "ounces", u) : ""}${db ? `<option value="portion" ${u === "portion" ? "selected" : ""}>${esc(db.portion)} (${db.portionGrams} g)</option>` : ""}${nutrientOptions(f, 1)}</select></label></div>${fracButtons("qty", u !== "serv")}<div class="chooser dbchoice"><span><b>${esc(f.name)}</b><br><span class="muted mono" id="qtyInfo"></span></span>${chooserActions(f)}</div><div id="impact"></div>${(f.items?.length || (savedRecipe(f.name) && recipeServings(savedRecipe(f.name), f.serv, 1))) ? `<div><button type="button" class="link" data-pro="explode">Log as separate ingredients</button></div>` : ""}${foodManageLinks(f)}${savedFood(f.name)?.steps ? `<details class="micropanel"><summary>Directions</summary><p class="steps">${esc(savedFood(f.name).steps)}</p></details>` : ""}<div id="microInfo"></div>`;
@@ -2528,7 +2541,7 @@ function deleteSavedFood(btn) {
   const f = savedFood(M?.sel?.name); if (!f) return;
   if (btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.textContent = "Confirm delete"; return; }
   S.custom = S.custom.filter(c => c !== f);
-  M.sel = null;
+  M.sel = null; M.hist = null;
   touch();
   const ch = $("#chooser"); if (ch) ch.innerHTML = "";
   refreshResults();
