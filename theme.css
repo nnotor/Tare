@@ -553,7 +553,7 @@ html.short #impact { display: none; }
 
 .trendpick select { width: auto; min-height: 34px; padding: 4px 28px 4px 10px; font-size: 13px; }
 
-.entrynote { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entrynote { font-style: italic; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 .hourhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; }
 .hourhead .iconbtn { width: 32px; height: 32px; }
